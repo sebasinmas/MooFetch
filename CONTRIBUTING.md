@@ -9,6 +9,7 @@ feature/* | fix/*  ──PR──▶  develop  ──PR──▶  main  ──ta
 ```
 
 - Todo entra por **Pull Request** (así corre CI). No se empuja directo a `develop` ni a `main`.
+- Las únicas ramas permanentes son `develop` y `main`: borra la tuya al fusionarse.
 - Los tags de versión se crean solo desde `main`, con CI en verde.
 - Recomendamos **squash-merge**: cada PR queda como un único commit en `develop`/`main`, cuyo mensaje es el **título de la PR**. Así cada PR es exactamente una línea en las notas de versión.
 
