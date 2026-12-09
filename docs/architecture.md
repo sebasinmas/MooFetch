@@ -50,7 +50,7 @@ graph TD
     %% CAPA DE ADAPTADORES DE INFRAESTRUCTURA (DRIVEN ADAPTERS)
     %% -------------------------------------------------------------
     subgraph Plugins ["4. Driven Adapters (internal/plugins/)"]
-        PLUG_MOODLE["internal/plugins/moodle<br/><b>Moodle LMS Downloader</b><br/>(HTTP, 303 Redirects, Atomic .part)"]
+        PLUG_MOODLE["internal/plugins/moodle<br/><b>Moodle LMS Downloader</b><br/>(API móvil, HTTP, 303 Redirects, Atomic .part)"]
         PLUG_DEMO["internal/plugins/demo<br/><b>Demo Plugin</b><br/>(Showcase Simulator & Mocking)"]
     end
 
@@ -141,7 +141,7 @@ graph TD
 
 ### 3.4. Adaptadores de Descarga (`internal/plugins/*`)
 - Implementan el contrato esperado por el Kernel para plataformas específicas.
-- `moodle`: Resuelve descargas autenticadas con cookies, gestión de redirecciones HTTP 303, timeouts de inactividad y persistencia atómica mediante archivos temporales `.moofetch.part`.
+- `moodle`: Resuelve descargas autenticadas con token de la API móvil ([ADR 006](adr/006-autenticacion-api-movil.md)) o con cookies, escanea páginas del curso ([ADR 005](adr/005-scan-de-recursos.md)), gestión de redirecciones HTTP 303, timeouts de inactividad y persistencia atómica mediante archivos temporales `.moofetch.part`.
 - `demo`: Simulación determinista con fluctuaciones de latencia y tamaños de archivo para showcases y pruebas automatizadas.
 - **Totalmente desacoplados entre sí y de la UI.**
 
@@ -149,10 +149,11 @@ graph TD
 - Puerto consumer-driven `CookieProvider{ Find(ctx, domain) (string, error) }` y catálogo de universidades (`ufro` → `campusvirtual.ufro.cl`, más opción de dominio personalizado).
 - Adaptador concreto basado en `github.com/browserutils/kooky` que lee la cookie `MoodleSession` del dominio desde los navegadores locales.
 - Cobertura real de kooky (`browser/all`): Chrome, Chromium, Edge, Opera y Brave, además de Safari (solo macOS) y Firefox. Opera, Brave y Safari están registrados pero **sin verificar manualmente**; tampoco hay verificación manual de Chrome y Edge. La matriz completa está en el [ADR 003](adr/003-deteccion-automatica-de-token.md#5-matriz-de-soporte-y-verificación-por-navegador).
-- **Firefox:** `MoodleSession` es una cookie de sesión y Firefox no la guarda en `cookies.sqlite` (que es lo que lee kooky); vive en `sessionstore-backups/recovery.jsonlz4`. `internal/auth/firefox.go` lee ese respaldo (fusionado desde `fix/cookie-autodetect`); falta la verificación manual (TR-019).
+- **Firefox:** `MoodleSession` es una cookie de sesión y Firefox no la guarda en `cookies.sqlite` (que es lo que lee kooky); vive en `sessionstore-backups/recovery.jsonlz4`. `internal/auth/firefox.go` lee ese respaldo; falta la verificación manual (TR-019).
 - El texto de consentimiento del TUI (`internal/tui/authstep.go`) lista todos los navegadores que busca kooky.
 - **No** importa `kernel` ni `tui`. El Composition Root (`cmd/moofetch`) lo cablea y entrega el resultado al formulario o al modo headless.
-- Flujo del modo interactivo (TR-018): **splash con el logo** → seleccionar universidad → consentimiento (una decisión por pantalla) → búsqueda en el navegador → cookie manual (solo si no se detectó) → URL de la página del curso → `Scan` (inyectado en `AuthOptions`, `internal/tui/scanstep.go`) → selección de recursos por nombre, todos marcados. El formulario de enlaces pegados a mano queda como alternativa (URL vacía o escaneo fallido) y es el único paso en `--demo`. El splash y el formulario de campus/consentimiento corren en un mismo programa Bubble Tea; el formulario de cookie/URLs va aparte, sin repetir el logo ([TASK-09](tasks/TASK-09-orden-logo-campus.md)). La cookie nunca se persiste ni se registra sin ofuscar.
+- `moofetch doctor` revisa cada almacén de cookies por separado e informa por qué no se encontró la sesión (TR-029).
+- Flujo interactivo con cookie (TR-018): **splash con el logo** → seleccionar universidad → consentimiento (una decisión por pantalla) → búsqueda en el navegador → cookie manual (solo si no se detectó) → URL de la página del curso → `Scan` (inyectado en `AuthOptions`, `internal/tui/scanstep.go`) → selección de recursos por nombre, todos marcados. El formulario de enlaces pegados a mano queda como alternativa (URL vacía o escaneo fallido). `--demo` recorre el asistente completo con un campus simulado (TR-026). El splash y el formulario de campus/consentimiento corren en un mismo programa Bubble Tea; el formulario de cookie/URLs va aparte, sin repetir el logo ([TASK-09](tasks/TASK-09-orden-logo-campus.md)). La cookie nunca se persiste ni se registra sin ofuscar.
 
 ### 3.6. Capa de Presentación de Terminal (`internal/tui`)
 - Centraliza toda la interacción con el usuario en terminal:
@@ -204,5 +205,7 @@ Para profundizar en las decisiones técnicas y su justificación histórica, con
 - [ADR 002: Desacoplamiento de Dominio, Microkernel Estático y Patrón Consumer-Driven para Plugins](adr/002-arquitectura-modular-y-dominio.md)
 - [ADR 003: Detección Automática del Token de Sesión Moodle](adr/003-deteccion-automatica-de-token.md)
 - [ADR 004: Rebranding a MooFetch](adr/004-rebranding-moofetch.md)
+- [ADR 005: Listar recursos de una página del campus (`scan`)](adr/005-scan-de-recursos.md)
+- [ADR 006: Autenticación y navegación por la API móvil de Moodle](adr/006-autenticacion-api-movil.md)
 
 El plan de trabajo vigente está en [docs/tasks/](tasks/README.md) y el estado de cada funcionalidad en [traceability.md](traceability.md).
