@@ -490,5 +490,22 @@
       "evidencia": [    "internal/tui/keymap.go",
           "internal/tui/render.go"
       ]
+  },
+  {
+    "id": "TR-043",
+    "titulo": "Errores visibles en Windows, sin archivos pisados y una sola carpeta por sección",
+    "descripcion": "Con pantalla alternativa, los avisos (contraseña incorrecta, sesión expirada, curso ilegible) se repiten sobre el siguiente formulario. Los nombres se comparan tal como se escriben en disco, así dos archivos nunca comparten destino. Las carpetas se acortan sin mirar los archivos que contienen, así una sección no se reparte en varias. Falta verlo en un Windows real (TR-035).",
+    "fecha": "2026-12-11",
+    "estado": "implementado",
+    "rama": "develop",
+    "commit": null,
+    "version": null,
+    "evidencia": [
+      "internal/tui/notice.go",
+      "internal/tui/notice_test.go",
+      "cmd/moofetch/main.go",
+      "cmd/moofetch/paths.go",
+      "cmd/moofetch/paths_test.go"
+    ]
   }
 ]

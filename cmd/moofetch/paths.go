@@ -1,8 +1,6 @@
 package main
 
 import (
-	"net/url"
-	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -17,78 +15,74 @@ const windowsPathBudget = 240
 // partSuffix is appended to the file while it downloads (see plugins/moodle).
 const partSuffix = ".moofetch.part"
 
-// minDirRunes is the shortest a folder name is cut to before the file name
-// itself is shortened.
-const minDirRunes = 8
+const (
+	// minDirRunes and maxDirRunes bound the length a long folder name is cut to.
+	minDirRunes = 8
+	maxDirRunes = 80
+	// fileReserve is kept free for the file name when sharing the budget between
+	// folders.
+	fileReserve = 40
+	// maxKeptExt is the longest extension treated as such when numbering a name.
+	maxKeptExt = 16
+)
 
 // pathGOOS is the OS the path rules follow; tests change it.
 var pathGOOS = runtime.GOOS
 
-// fileNameOfURL is the file name a pluginfile URL ends with.
-func fileNameOfURL(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return ""
-	}
-	base := path.Base(u.Path)
-	if base == "." || base == "/" || base == "" {
-		return ""
-	}
-	if name, uerr := url.PathUnescape(base); uerr == nil {
-		return name
-	}
-	return base
-}
-
-// fitPath shortens subDir (slash separated) and, if still needed, fileName so
-// that outputDir/subDir/fileName stays within the Windows path budget. On other
-// systems, and for paths that already fit, nothing changes. The second result
-// is the (possibly shortened) file name; it equals fileName when untouched.
+// fitPath shortens subDir (slash separated) and fileName so that
+// outputDir/subDir/fileName stays within the Windows path budget. On other
+// systems nothing changes. The second result is the (possibly shortened) file
+// name.
+//
+// Each folder is cut looking only at outputDir and the folders above it, never
+// at what it holds: every file of a course or section lands in the same folder.
 func fitPath(goos, outputDir, subDir, fileName string) (string, string) {
 	if goos != "windows" {
 		return subDir, fileName
 	}
-	base := outputDir
-	if abs, err := filepath.Abs(outputDir); err == nil {
-		base = abs
-	}
 	segs := splitSegments(subDir)
-	total := func(file string) int {
-		n := utf8.RuneCountInString(base) + 1 + utf8.RuneCountInString(file) + len(partSuffix)
-		for _, s := range segs {
-			n += utf8.RuneCountInString(s) + 1
+	room := windowsPathBudget - baseLen(outputDir) - 1 - len(partSuffix) - fileReserve
+	for i, seg := range segs {
+		limit := min(max(room*2/3, minDirRunes), maxDirRunes)
+		if utf8.RuneCountInString(seg) > limit {
+			segs[i] = trimEnds(cutRunes(seg, limit))
 		}
-		return n
+		room -= utf8.RuneCountInString(segs[i]) + 1
 	}
-	for total(fileName) > windowsPathBudget {
-		i := longest(segs)
-		if i < 0 || utf8.RuneCountInString(segs[i]) <= minDirRunes {
-			break
-		}
-		segs[i] = trimEnds(cutRunes(segs[i], utf8.RuneCountInString(segs[i])-1))
+	sub := ""
+	if len(segs) > 0 {
+		sub = strings.Join(segs, "/") + "/"
 	}
-	for total(fileName) > windowsPathBudget && utf8.RuneCountInString(stem(fileName)) > 1 {
+	limit := fileRoom(goos, outputDir, sub)
+	for utf8.RuneCountInString(fileName) > limit && utf8.RuneCountInString(stem(fileName)) > 1 {
 		fileName = shortenStem(fileName)
 	}
-	if len(segs) == 0 {
-		return "", fileName
+	return sub, fileName
+}
+
+// fileRoom is the longest file name, in characters, that fits in subDir without
+// leaving the Windows path budget; 0 means there is no limit.
+func fileRoom(goos, outputDir, subDir string) int {
+	if goos != "windows" {
+		return 0
 	}
-	return strings.Join(segs, "/") + "/", fileName
+	n := windowsPathBudget - baseLen(outputDir) - 1 - len(partSuffix)
+	for _, s := range splitSegments(subDir) {
+		n -= utf8.RuneCountInString(s) + 1
+	}
+	return max(n, 1)
+}
+
+// baseLen is the length of the absolute output directory.
+func baseLen(outputDir string) int {
+	if abs, err := filepath.Abs(outputDir); err == nil {
+		outputDir = abs
+	}
+	return utf8.RuneCountInString(outputDir)
 }
 
 func splitSegments(subDir string) []string {
 	return strings.FieldsFunc(subDir, func(r rune) bool { return r == '/' || r == '\\' })
-}
-
-// longest returns the index of the longest segment, or -1.
-func longest(segs []string) int {
-	best, idx := 0, -1
-	for i, s := range segs {
-		if n := utf8.RuneCountInString(s); n > best {
-			best, idx = n, i
-		}
-	}
-	return idx
 }
 
 func cutRunes(s string, n int) string {
