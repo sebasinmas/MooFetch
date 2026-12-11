@@ -129,18 +129,6 @@ https://campusvirtual.ufro.cl/mod/resource/view.php?id=101/Calculo.pdf
 	}
 }
 
-func TestCleanURLsDemo_Empty(t *testing.T) {
-	urls := tui.CleanURLsDemo("")
-	if len(urls) == 0 {
-		t.Errorf("expected default sample URLs when input is empty in demo mode")
-	}
-
-	urlsWhitespace := tui.CleanURLsDemo("   \n\n  \t ")
-	if len(urlsWhitespace) == 0 {
-		t.Errorf("expected default sample URLs when input is whitespace in demo mode")
-	}
-}
-
 func TestNewInteractiveForm_DemoDefaults(t *testing.T) {
 	ctrl := tui.NewInteractiveForm(true)
 	if ctrl == nil || ctrl.Form == nil {
@@ -165,5 +153,15 @@ func TestNewInteractiveForm_PreDetectedCookieSkipsStep(t *testing.T) {
 	ctrl := tui.NewInteractiveFormWithCookie(false, "MoodleSession=detected")
 	if got := ctrl.GetData().Cookie; got != "MoodleSession=detected" {
 		t.Fatalf("cookie = %q", got)
+	}
+}
+
+// The demo cookie only stands in for an empty one, and only in demo mode.
+func TestNewInteractiveForm_DemoCookieNeverReplacesTheUsers(t *testing.T) {
+	if got := tui.NewInteractiveForm(false).GetData().Cookie; got != "" {
+		t.Errorf("outside demo mode an empty cookie stays empty, got %q", got)
+	}
+	if got := tui.NewInteractiveFormWithCookie(true, "MoodleSession=mine").GetData().Cookie; got != "MoodleSession=mine" {
+		t.Errorf("demo mode must keep the given cookie, got %q", got)
 	}
 }

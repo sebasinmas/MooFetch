@@ -72,8 +72,6 @@ graph TD
     CMD_CLI --> PLUG_DEMO
     CMD_CLI --> LOGGER
     CMD_CLI --> AUTH
-    AUTH --> DOMAIN
-    AUTH --> LOGGER
 
     CMD_GUI -.-> KERNEL
     CMD_GUI -.-> PLUG_MOODLE
@@ -120,7 +118,7 @@ graph TD
 ### 3.1. Composition Root (`cmd/moofetch`)
 - Es el único componente con visibilidad global de todos los paquetes.
 - Configura flags POSIX mediante `spf13/cobra`.
-- Detecta si la sesión se ejecuta en una terminal interactiva (TTY) o en modo headless (pipes/CI).
+- Abre el asistente si `stdin` es una terminal. Muestra el progreso en texto plano si se usa `--headless` o si `stdin` o `stdout` no son una terminal.
 - Instancia y registra los plugins concretos en el `Registry`.
 - Inicializa el `Kernel` y delega la ejecución a la interfaz adecuada (`tui.RunProgressUI` o `tui.RunHeadlessProgress`).
 - Mapea errores de dominio a códigos de salida POSIX estándar (`0`, `1`, `2`, `77`, `130`).
@@ -141,7 +139,7 @@ graph TD
 
 ### 3.4. Adaptadores de Descarga (`internal/plugins/*`)
 - Implementan el contrato esperado por el Kernel para plataformas específicas.
-- `moodle`: Resuelve descargas autenticadas con token de la API móvil ([ADR 006](adr/006-autenticacion-api-movil.md)) o con cookies, escanea páginas del curso ([ADR 005](adr/005-scan-de-recursos.md)), gestión de redirecciones HTTP 303, timeouts de inactividad y persistencia atómica mediante archivos temporales `.moofetch.part`.
+- `moodle`: Resuelve descargas autenticadas con token de la API móvil ([ADR 006](adr/006-autenticacion-api-movil.md)) o con cookies, escanea páginas del curso ([ADR 005](adr/005-scan-de-recursos.md)), gestión de redirecciones HTTP 303, timeouts de inactividad (30 s) y persistencia atómica mediante archivos temporales `.moofetch.part`: una descarga fallida no borra el archivo anterior, y un `.pdf` que no empieza con `%PDF-` se rechaza.
 - `demo`: Simulación determinista con fluctuaciones de latencia y tamaños de archivo para showcases y pruebas automatizadas.
 - **Totalmente desacoplados entre sí y de la UI.**
 
@@ -153,7 +151,7 @@ graph TD
 - El texto de consentimiento del TUI (`internal/tui/authstep.go`) lista todos los navegadores que busca kooky.
 - **No** importa `kernel` ni `tui`. El Composition Root (`cmd/moofetch`) lo cablea y entrega el resultado al formulario o al modo headless.
 - `moofetch doctor` revisa cada almacén de cookies por separado e informa por qué no se encontró la sesión (TR-029).
-- Flujo interactivo con cookie (TR-018): **splash con el logo** → seleccionar universidad → consentimiento (una decisión por pantalla) → búsqueda en el navegador → cookie manual (solo si no se detectó) → URL de la página del curso → `Scan` (inyectado en `AuthOptions`, `internal/tui/scanstep.go`) → selección de recursos por nombre, todos marcados. El formulario de enlaces pegados a mano queda como alternativa (URL vacía o escaneo fallido). `--demo` recorre el asistente completo con un campus simulado (TR-026). El splash y el formulario de campus/consentimiento corren en un mismo programa Bubble Tea; el formulario de cookie/URLs va aparte, sin repetir el logo ([TASK-09](tasks/TASK-09-orden-logo-campus.md)). La cookie nunca se persiste ni se registra sin ofuscar.
+- Flujo interactivo con cookie (TR-018): **splash con el logo** → seleccionar universidad → consentimiento (una decisión por pantalla) → búsqueda en el navegador → cookie manual (solo si no se detectó) → URL de la página del curso → `Scan` (inyectado en `AuthOptions`, `internal/tui/scanstep.go`) → selección de recursos por nombre, todos marcados. El formulario de enlaces pegados a mano queda como alternativa (URL vacía o escaneo fallido). `--demo` recorre el asistente completo con un campus simulado (TR-026). El splash y el formulario de campus/consentimiento corren en un mismo programa Bubble Tea; el formulario de cookie/URLs va aparte, sin repetir el logo. La cookie no se registra sin ofuscar ni se guarda; la excepción es la copia temporal que `internal/auth` hace de un archivo de Firefox cuando no puede leerlo directamente (se borra al terminar, aunque una interrupción puede dejarla).
 
 ### 3.6. Capa de Presentación de Terminal (`internal/tui`)
 - Centraliza toda la interacción con el usuario en terminal:
@@ -171,7 +169,7 @@ La separación en capas permite soportar múltiples consumidores sin alterar el 
 
 ### 4.1. Automatización en CI/CD y Tuberías Unix
 - El motor opera nativamente sin terminal mediante descriptores no TTY o el flag `--headless`.
-- La información de progreso se envía a `stderr`, dejando `stdout` disponible para canalizar nombres de archivos o salidas JSON.
+- La información de progreso se envía a `stderr`. `moofetch scan` escribe en `stdout` un enlace por línea.
 - Los códigos de salida (`sysexits`) permiten control de flujo condicional en pipelines de bash/GitHub Actions.
 
 ### 4.2. Extensión de Navegador (WebExtensions)
@@ -208,4 +206,4 @@ Para profundizar en las decisiones técnicas y su justificación histórica, con
 - [ADR 005: Listar recursos de una página del campus (`scan`)](adr/005-scan-de-recursos.md)
 - [ADR 006: Autenticación y navegación por la API móvil de Moodle](adr/006-autenticacion-api-movil.md)
 
-El plan de trabajo vigente está en [docs/tasks/](tasks/README.md) y el estado de cada funcionalidad en [traceability.md](traceability.md).
+El estado de cada funcionalidad y lo pendiente están en [traceability.md](traceability.md).

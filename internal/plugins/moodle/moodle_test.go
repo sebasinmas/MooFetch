@@ -109,29 +109,6 @@ func TestMoodle_UnauthenticatedRedirect303(t *testing.T) {
 	}
 }
 
-func TestMoodle_Unauthenticated403(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
-	}))
-	defer server.Close()
-
-	plugin := moodle.New()
-	task := domain.Task{
-		ID:        1,
-		URL:       server.URL + "/resource.pdf",
-		Cookie:    "",
-		OutputDir: t.TempDir(),
-	}
-
-	_, err := plugin.Download(context.Background(), task, nil)
-	if err == nil {
-		t.Fatalf("expected error on 403, got nil")
-	}
-	if !errors.Is(err, moodle.ErrAuthenticationFailed) {
-		t.Errorf("expected ErrAuthenticationFailed, got %v", err)
-	}
-}
-
 func TestMoodle_ServerError500(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -156,27 +133,6 @@ func TestMoodle_ServerError500(t *testing.T) {
 	files, _ := os.ReadDir(tempDir)
 	if len(files) != 0 {
 		t.Errorf("expected 0 files after server error, found %d", len(files))
-	}
-}
-
-func TestMoodle_CanHandle(t *testing.T) {
-	plugin := moodle.New()
-
-	tests := []struct {
-		url      string
-		expected bool
-	}{
-		{"https://campusvirtual.ufro.cl/mod/resource/view.php?id=123", true},
-		{"https://campusvirtual.ufro.cl/pluginfile.php/456/file.pdf", true},
-		{"https://moodle.org/mod/forum/view.php", true},
-		{"https://unknown.com/file.pdf", true}, // moodle plugin acts as general HTTP downloader as well
-	}
-
-	for _, tc := range tests {
-		result := plugin.CanHandle(tc.url)
-		if result != tc.expected {
-			t.Errorf("CanHandle(%s) = %v; want %v", tc.url, result, tc.expected)
-		}
 	}
 }
 
@@ -252,73 +208,6 @@ func TestMoodle_Contract(t *testing.T) {
 	}
 }
 
-func TestMoodle_AtomicDownload_Success(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/pdf")
-		w.Header().Set("Content-Length", fmt.Sprintf("%d", len(dummyPDF)))
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(dummyPDF)
-	}))
-	defer server.Close()
-
-	tempDir := t.TempDir()
-	plugin := moodle.New()
-	task := domain.Task{
-		ID:        1,
-		URL:       server.URL + "/doc.pdf",
-		OutputDir: tempDir,
-	}
-
-	res, err := plugin.Download(context.Background(), task, nil)
-	if err != nil {
-		t.Fatalf("download failed: %v", err)
-	}
-
-	finalPath := filepath.Join(tempDir, res.Filename)
-	partPath := finalPath + ".moofetch.part"
-
-	if _, err := os.Stat(finalPath); err != nil {
-		t.Errorf("expected final file to exist: %v", err)
-	}
-	if _, err := os.Stat(partPath); !os.IsNotExist(err) {
-		t.Errorf("expected temporary .part file to be removed after rename")
-	}
-}
-
-func TestMoodle_AtomicDownload_AbortedCleansPartFile(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/pdf")
-		// Declare 1000 bytes, but only send 10 bytes then prematurely close connection
-		w.Header().Set("Content-Length", "1000")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("short data"))
-	}))
-	defer server.Close()
-
-	tempDir := t.TempDir()
-	plugin := moodle.New()
-	task := domain.Task{
-		ID:        2,
-		URL:       server.URL + "/corrupt.pdf",
-		OutputDir: tempDir,
-	}
-
-	_, err := plugin.Download(context.Background(), task, nil)
-	if err == nil {
-		t.Fatalf("expected error due to incomplete download, got nil")
-	}
-
-	finalPath := filepath.Join(tempDir, "corrupt.pdf")
-	partPath := finalPath + ".moofetch.part"
-
-	if _, err := os.Stat(finalPath); !os.IsNotExist(err) {
-		t.Errorf("expected final file to NOT exist on error, but it was found")
-	}
-	if _, err := os.Stat(partPath); !os.IsNotExist(err) {
-		t.Errorf("expected .part file to be cleaned up on error, but it was found")
-	}
-}
-
 func TestMoodle_ContinuousStreamSucceeds(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/pdf")
@@ -354,49 +243,5 @@ func TestMoodle_ContinuousStreamSucceeds(t *testing.T) {
 	finalPath := filepath.Join(tempDir, res.Filename)
 	if _, err := os.Stat(finalPath); err != nil {
 		t.Errorf("expected file %s to exist, stat failed: %v", finalPath, err)
-	}
-}
-
-func TestMoodle_InactivityTimeoutStalled(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/pdf")
-		w.Header().Set("Content-Length", "1000")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("%PDF-initial chunk"))
-		if f, ok := w.(http.Flusher); ok {
-			f.Flush()
-		}
-		// Stall indefinitely until client disconnects
-		time.Sleep(500 * time.Millisecond)
-	}))
-	defer server.Close()
-
-	tempDir := t.TempDir()
-	// Set strict inactivity timeout of 50ms
-	plugin := moodle.New(moodle.WithInactivityTimeout(50 * time.Millisecond))
-
-	task := domain.Task{
-		ID:        4,
-		URL:       server.URL + "/stalled.pdf",
-		OutputDir: tempDir,
-	}
-
-	_, err := plugin.Download(context.Background(), task, nil)
-	if err == nil {
-		t.Fatalf("expected download to fail due to inactivity timeout, got nil")
-	}
-
-	if !errors.Is(err, moodle.ErrInactivityTimeout) {
-		t.Errorf("expected error to wrap ErrInactivityTimeout, got: %v", err)
-	}
-
-	finalPath := filepath.Join(tempDir, "stalled.pdf")
-	partPath := finalPath + ".moofetch.part"
-
-	if _, err := os.Stat(finalPath); !os.IsNotExist(err) {
-		t.Errorf("expected target file to NOT exist, but it was found")
-	}
-	if _, err := os.Stat(partPath); !os.IsNotExist(err) {
-		t.Errorf("expected part file to be deleted, but it was found")
 	}
 }

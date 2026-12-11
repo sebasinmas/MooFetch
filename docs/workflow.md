@@ -41,7 +41,7 @@ Se dispara en **pull requests** hacia `main` y `develop`, y en los **push a `mai
 
 - `lint`: formato con `gofmt`.
 - `golangci-lint`: análisis estático con la config de `.golangci.yml` (formato v2; la acción es `golangci-lint-action@v7`).
-- `traceability`: `go run scripts/gen-traceability.go -check` (la tabla de `docs/traceability.md` debe estar al día).
+- `traceability`: `go run scripts/gen-traceability.go -check` (las tablas de `docs/traceability.md` deben estar al día).
 - `goreleaser-check`: `goreleaser check` sobre `.goreleaser.yaml` (no publica nada).
 - `test`: tests con `-race` + cobertura.
 - `build-dry-run`: compilación cruzada de prueba (linux/amd64, windows/amd64, darwin/amd64 y darwin/arm64) más `go vet` para Windows; espera a `lint`, `golangci-lint` y `test`.
@@ -54,8 +54,9 @@ Además `pr-title.yml` valida que el **título de la PR** sea un Conventional Co
 - Compila `cmd/moofetch` con `CGO_ENABLED=0` para linux/amd64, windows/amd64 y macOS (darwin amd64+arm64 fusionados en **un binario universal** con `universal_binaries` y `replace: true`). No se publica arm64 para Linux ni Windows.
 - Inyecta versión, commit y fecha con `-X main.Version/Commit/BuildDate` (`{{ .Version }}` sale del tag).
 - Empaqueta con nombres fijos, sin versión (para el enlace estable `releases/latest/download/<archivo>`): `MooFetch-Windows.zip`, `MooFetch-Linux.tar.gz` y `MooFetch-Mac.zip`. Cada uno contiene el binario, `README.md` y `LICENSE`. Genera `checksums.txt` (sha256). El README no hay que editarlo en cada release.
-- Crea la Release en GitHub (`prerelease: auto`: `-rc1`/`-beta1` quedan como prerelease). El cuerpo lleva un encabezado con cómo verificar los checksums (`sha256sum -c checksums.txt --ignore-missing`), el changelog agrupado, y un pie con el enlace de comparación entre tags y a la trazabilidad.
-- Changelog (`use: github`, agrega PR y autor): grupos ⚠️ cambios incompatibles (`!`), `feat`, `fix`, `security`, `perf`, `refactor`, `deps`/`build` y «Otros cambios». Se ocultan `docs`, `test`, `chore`, `ci`, `style` y los merges. La tabla tipo → sección está en [CONTRIBUTING.md](../CONTRIBUTING.md).
+- Crea la Release en GitHub (`prerelease: auto`: `-rc1`/`-beta1` quedan como prerelease). El cuerpo lleva un encabezado con las descargas y las instrucciones de checksums plegadas, el changelog agrupado, y un pie con el enlace de comparación entre tags y al estado de las funcionalidades.
+- Changelog (`use: github`), con los grupos «Cambios incompatibles» (`!`), «Nuevas características», «Correcciones», «Seguridad», «Rendimiento», «Refactorización y arquitectura», «Dependencias y build» y «Otros cambios». Se ocultan `docs`, `test`, `chore`, `ci` y `style`. La tabla tipo y sección está en [CONTRIBUTING.md](../CONTRIBUTING.md).
+- Cada línea muestra solo el asunto del commit, sin el prefijo `tipo(scope):`, sin hash, sin autor y sin enlace a la PR añadido por GoReleaser (con squash-merge en GitHub el título lleva `(#N)`, que GitHub enlaza). Los commits van en el orden de git y todos los `Merge ...` se excluyen.
 - `before.hooks` ejecuta `go mod tidy`.
 
 Publicar una versión:
@@ -76,14 +77,14 @@ ls dist                                     # MooFetch-Linux.tar.gz  MooFetch-Ma
 file dist/moofetch_darwin_all/moofetch      # Mach-O universal binary with 2 architectures
 ```
 
-Para previsualizar las **notas** hace falta un tag local (`goreleaser release --clean --skip=publish,validate`, luego `dist/CHANGELOG.md`); detalle en [CONTRIBUTING.md](../CONTRIBUTING.md). El patchnote por item de trazabilidad sale de `go run scripts/gen-traceability.go -notes vX.Y.Z`.
+Para previsualizar las **notas** hace falta un tag local (`goreleaser release --clean --skip=publish,validate`, luego `dist/CHANGELOG.md`); detalle en [CONTRIBUTING.md](../CONTRIBUTING.md). La lista de items de trazabilidad de una versión sale de `go run scripts/gen-traceability.go -notes vX.Y.Z`.
 
 ## 4. Flujo de ramas y trazabilidad
 Flujo: `feature/*` (o `fix/*`) → `develop` → `main`. Cada paso entra por PR (así corre CI); los tags de versión se crean desde `main`. Se recomienda **squash-merge**: un PR = un commit = una línea en las notas.
 
 - Las únicas ramas permanentes son `develop` y `main`: la rama de trabajo se borra (en local y en GitHub) al fusionarse.
 - Una rama sin fusionar se documenta como **en proceso** en su item `TR-` hasta que entra a `develop`.
-- **Regla:** todo cambio que se fusione debe añadir o actualizar su item `TR-` en [`traceability.json`](traceability.json) y regenerar la tabla con `go run scripts/gen-traceability.go` (ver [traceability.md](traceability.md), que también explica cómo generar patchnotes). CI lo verifica con `-check`.
+- **Regla:** todo cambio que se fusione debe añadir o actualizar su item `TR-` en [`traceability.json`](traceability.json) y regenerar las tablas con `go run scripts/gen-traceability.go` (ver [traceability.md](traceability.md)). CI lo verifica con `-check`.
 - La plantilla de PR (`.github/pull_request_template.md`) pide el tipo de cambio, el item `TR-` afectado y una nota de versión de una línea.
 
 ### Probar en Windows antes de un tag

@@ -23,17 +23,26 @@ CI (`pr-title.yml`) rechaza la PR si el título no cumple el formato. El tipo de
 
 | Tipo | Sección en la Release |
 | :--- | :--- |
-| `tipo!:` (cualquiera con `!`) | ⚠️ Cambios incompatibles (siempre primero) |
-| `feat` | 🚀 Nuevas características |
-| `fix` | 🐛 Corrección de errores |
-| `security` | 🔒 Seguridad |
-| `perf` | ⚡ Rendimiento |
-| `refactor` | 🔄 Refactorización y arquitectura |
-| `deps`, `build` (incl. `build(deps)`) | 📦 Dependencias y build |
+| `tipo!:` (cualquiera con `!`) | Cambios incompatibles (siempre primero) |
+| `feat` | Nuevas características |
+| `fix` | Correcciones |
+| `security` | Seguridad |
+| `perf` | Rendimiento |
+| `refactor` | Refactorización y arquitectura |
+| `deps`, `build` (incl. `build(deps)`) | Dependencias y build |
 | *(sin prefijo válido)* | Otros cambios |
-| `docs`, `test`, `chore`, `ci`, `style` | **Ocultos** (no aparecen) |
+| `docs`, `test`, `chore`, `ci`, `style` | Ocultos (no aparecen) |
 
-Los `merge` de GitHub/locales también se ocultan. Un cambio incompatible oculto por tipo (`chore!:`) sí se muestra, en el primer grupo. La regla vive en `changelog` de [`.goreleaser.yaml`](.goreleaser.yaml). Escribe el título pensando en quien lee las notas: describe el efecto para el usuario, no el detalle interno.
+Un cambio incompatible oculto por tipo (`chore!:`) sí se muestra, en el primer grupo. La regla vive en `changelog` de [`.goreleaser.yaml`](.goreleaser.yaml).
+
+Formato de cada línea de las notas:
+
+- Solo el asunto del commit, sin el prefijo `tipo(scope):`.
+- Sin hash, sin autor y sin enlace a la PR añadido por GoReleaser. Con squash-merge en GitHub el título lleva `(#N)`, que GitHub enlaza.
+- En el orden del historial de git.
+- Todos los commits `Merge ...` se excluyen.
+
+Las instrucciones de checksums van plegadas en el encabezado de la release. Escribe el título pensando en quien lee las notas: describe el efecto para el usuario, no el detalle interno.
 
 ## Calidad antes de abrir la PR
 
@@ -41,12 +50,12 @@ Los `merge` de GitHub/locales también se ocultan. Un cambio incompatible oculto
 gofmt -l .                                   # no debe imprimir nada
 golangci-lint run                            # config en .golangci.yml (también corre en CI)
 go test -race ./...
-go run scripts/gen-traceability.go -check    # tabla de trazabilidad al día (también corre en CI)
+go run scripts/gen-traceability.go -check    # tablas de trazabilidad al día (también corre en CI)
 ```
 
 ## Trazabilidad
 
-Todo cambio que se fusione debe añadir o actualizar su item `TR-` en [`docs/traceability.json`](docs/traceability.json) y regenerar la tabla con `go run scripts/gen-traceability.go` (ver [docs/traceability.md](docs/traceability.md)). La PR indica el item afectado y una «nota de versión» de una línea.
+Todo cambio que se fusione debe añadir o actualizar su item `TR-` en [`docs/traceability.json`](docs/traceability.json) y regenerar las tablas con `go run scripts/gen-traceability.go` (ver [docs/traceability.md](docs/traceability.md)). La PR indica el item afectado y una «nota de versión» de una línea.
 
 ## Previsualizar las notas de versión
 
@@ -59,12 +68,12 @@ cat dist/CHANGELOG.md
 git tag -d v0.0.0-notes-test                       # limpieza
 ```
 
-Con `use: github` GoReleaser consulta la API para el autor de cada commit; para ello define `GITHUB_TOKEN` (solo lectura basta) o, para una vista rápida, prueba con una copia de la config usando `use: git`.
+Con `use: github` GoReleaser obtiene los commits desde la API de GitHub; para ello define `GITHUB_TOKEN` (solo lectura basta) o, para una vista rápida, prueba con una copia de la config usando `use: git`.
 
 Aparte, el patchnote **funcional** (por item de trazabilidad, no por commit) sale del JSON:
 
 ```bash
-go run scripts/gen-traceability.go -notes v1.2.0
+go run scripts/gen-traceability.go -notes v3.0.0
 ```
 
 Validar solo la configuración: `goreleaser check`. Para probar el empaquetado sin publicar: `goreleaser release --snapshot --clean --skip=publish`; `ls dist` debe mostrar, entre otros archivos, `MooFetch-Windows.zip`, `MooFetch-Linux.tar.gz`, `MooFetch-Mac.zip` y `checksums.txt` (más carpetas intermedias). Esos nombres son fijos (sin versión): no los cambies, porque el README enlaza a `releases/latest/download/<archivo>`.

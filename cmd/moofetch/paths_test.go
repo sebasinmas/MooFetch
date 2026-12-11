@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -268,5 +269,87 @@ func TestDownload_CollidingNamesKeepEveryFile(t *testing.T) {
 	}
 	if len(saved) != len(files) || len(contents) != len(files) {
 		t.Errorf("%d files with %d different contents, want %d", len(saved), len(contents), len(files))
+	}
+}
+
+// chdirToBase moves into a directory whose absolute path is exactly n
+// characters long and returns it, so budgets do not depend on TMPDIR or on the
+// depth of the checkout.
+func chdirToBase(t *testing.T, n int) string {
+	t.Helper()
+	// Not t.TempDir(): it embeds the test name, which makes the path too long.
+	// The removal is registered first so that it runs after t.Chdir is undone.
+	short, err := os.MkdirTemp("", "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(short) })
+	dir, err := filepath.EvalSymlinks(short)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pad := n - utf8.RuneCountInString(dir) - 1
+	if pad < 1 {
+		t.Skipf("temporary directory is already longer than %d characters", n)
+	}
+	for pad > 100 {
+		dir = filepath.Join(dir, strings.Repeat("p", 99))
+		pad -= 100
+	}
+	dir = filepath.Join(dir, strings.Repeat("p", pad))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	return dir
+}
+
+// With -o . the budget must be measured against the absolute directory, and the
+// shortened name (not the original one) is what the task carries.
+func TestCreateTasks_WindowsShortNameUsesTheWholeBudget(t *testing.T) {
+	old := pathGOOS
+	pathGOOS = "windows"
+	t.Cleanup(func() { pathGOOS = old })
+	base := chdirToBase(t, 150)
+	long := strings.Repeat("n", 120) + ".pdf"
+
+	for _, out := range []string{".", base} {
+		form := &tui.FormData{Token: testToken, Campus: "c.cl", Items: []tui.Download{
+			{URL: "https://c.cl/webservice/pluginfile.php/1/" + long, SubDir: "Curso/"},
+			{URL: "https://c.cl/webservice/pluginfile.php/2/" + long, SubDir: "Curso/"},
+		}}
+		tasks, err := createTasks(form, out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// 240 - 150 (base) - 1 - len(".moofetch.part") - len("Curso/") = 69
+		for i, task := range tasks {
+			if n := fullLen(base, "Curso/", task.FileName); n != windowsPathBudget {
+				t.Errorf("-o %.1s task %d: %d characters, want %d (%q)", out, i, n, windowsPathBudget, task.FileName)
+			}
+			if filepath.Ext(task.FileName) != ".pdf" {
+				t.Errorf("extension lost: %q", task.FileName)
+			}
+		}
+		if !strings.HasSuffix(tasks[1].FileName, " (2).pdf") {
+			t.Errorf("the number must survive the cut: %q", tasks[1].FileName)
+		}
+	}
+}
+
+// Each folder gets two thirds of what is left once the folders above it are
+// counted, within fixed bounds.
+func TestFitPath_FolderLimitsShrinkDownTheTree(t *testing.T) {
+	base := chdirToBase(t, 100)
+	// room = 240 - 100 - 1 - 14 - 40 = 85
+	long := strings.Repeat("a", 100)
+	sub, _ := fitPath("windows", base, long+"/"+long+"/"+long+"/", "a.pdf")
+	var got []int
+	for _, seg := range splitSegments(sub) {
+		got = append(got, len(seg))
+	}
+	// 85*2/3 = 56; (85-57)*2/3 = 18; (28-19)*2/3 = 6, raised to the minimum 8.
+	if want := []int{56, 18, minDirRunes}; !slices.Equal(got, want) {
+		t.Errorf("folder lengths = %v, want %v", got, want)
 	}
 }

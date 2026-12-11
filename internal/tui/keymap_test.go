@@ -69,6 +69,7 @@ func TestSpanishKeyMap_KeysStillWork(t *testing.T) {
 }
 
 func TestResourceSelectionShowsSpanishHelp(t *testing.T) {
+	t.Setenv("TERM", "xterm") // huh draws differently with TERM=dumb
 	var picked []string
 	f := newForm(huh.NewGroup(huh.NewMultiSelect[string]().
 		Options(huh.NewOption("a", "a")).Filterable(true).Value(&picked)))

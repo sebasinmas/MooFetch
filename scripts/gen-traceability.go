@@ -1,12 +1,12 @@
 //go:build ignore
 
-// gen-traceability regenera la tabla de docs/traceability.md a partir de
+// gen-traceability regenera las tablas de docs/traceability.md a partir de
 // docs/traceability.json (fuente de verdad).
 //
 // Uso (desde la raíz del repositorio):
 //
-//	go run scripts/gen-traceability.go                 # reescribe la tabla
-//	go run scripts/gen-traceability.go -check          # falla si la tabla está desactualizada
+//	go run scripts/gen-traceability.go                 # reescribe las tablas
+//	go run scripts/gen-traceability.go -check          # falla si las tablas están desactualizadas
 //	go run scripts/gen-traceability.go -notes v1.1.0   # imprime patchnotes de una versión
 package main
 
@@ -47,7 +47,7 @@ var (
 func main() {
 	jsonPath := flag.String("json", "docs/traceability.json", "ruta al JSON de trazabilidad")
 	mdPath := flag.String("md", "docs/traceability.md", "ruta al Markdown a actualizar")
-	check := flag.Bool("check", false, "solo verifica que la tabla esté al día")
+	check := flag.Bool("check", false, "solo verifica que las tablas estén al día")
 	notes := flag.String("notes", "", "imprime patchnotes de la versión indicada (ej. v1.1.0)")
 	flag.Parse()
 
@@ -65,7 +65,7 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	out, err := replaceTable(string(md), table(items))
+	out, err := replaceTable(string(md), tables(items))
 	if err != nil {
 		fatal(err)
 	}
@@ -142,22 +142,37 @@ func cell(s string) string {
 	return strings.ReplaceAll(s, "|", "\\|")
 }
 
-func table(items []Item) string {
-	var b strings.Builder
-	b.WriteString("| ID | Funcionalidad | Fecha | Estado | Rama/commit | Versión |\n")
-	b.WriteString("| :--- | :--- | :---: | :---: | :--- | :---: |\n")
+// tables renders what is left to do first and then what is done. Branch and
+// commit stay only in the JSON.
+func tables(items []Item) string {
+	var pending, done []Item
 	for _, it := range items {
-		rama := "—"
-		if it.Rama != nil && it.Commit != nil {
-			rama = fmt.Sprintf("`%s` / `%s`", *it.Rama, *it.Commit)
-		} else if it.Rama != nil {
-			rama = fmt.Sprintf("`%s`", *it.Rama)
-		} else if it.Commit != nil {
-			rama = fmt.Sprintf("`%s`", *it.Commit)
+		if it.Estado == "implementado" {
+			done = append(done, it)
+		} else {
+			pending = append(pending, it)
 		}
-		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s |\n",
-			it.ID, cell(it.Titulo), orDash(it.Fecha), it.Estado, rama, orDash(it.Version))
 	}
+
+	var b strings.Builder
+	b.WriteString("\n## Pendiente\n\n")
+	if len(pending) == 0 {
+		b.WriteString("Nada pendiente.\n")
+	} else {
+		b.WriteString("| ID | Funcionalidad | Estado |\n")
+		b.WriteString("| :--- | :--- | :--- |\n")
+		for _, it := range pending {
+			fmt.Fprintf(&b, "| %s | %s | %s |\n", it.ID, cell(it.Titulo), it.Estado)
+		}
+	}
+
+	b.WriteString("\n## Hecho\n\n")
+	b.WriteString("| ID | Funcionalidad | Fecha | Versión |\n")
+	b.WriteString("| :--- | :--- | :---: | :---: |\n")
+	for _, it := range done {
+		fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", it.ID, cell(it.Titulo), orDash(it.Fecha), orDash(it.Version))
+	}
+	b.WriteString("\n")
 	return b.String()
 }
 

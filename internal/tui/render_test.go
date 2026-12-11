@@ -1,9 +1,12 @@
 package tui
 
 import (
+	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -102,6 +105,7 @@ func TestCourseChipKeepsName(t *testing.T) {
 }
 
 func TestChipTitleEndsWithChip(t *testing.T) {
+	t.Setenv("MOOFETCH_ASCII", "0") // ASCII mode drops the emoji
 	got := chipTitle("🐄 MooFetch • Secciones de", "Cálculo", true)
 	plain := ansi.Strip(got)
 	if !strings.HasPrefix(plain, "🐄 MooFetch • Secciones de [MODO DEMO]") || !strings.Contains(plain, "«Cálculo»") {
@@ -127,5 +131,82 @@ func TestTerminalSummaryMentionsModes(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("summary %q lacks %q", got, want)
 		}
+	}
+}
+
+type quitAtOnce struct{}
+
+func (quitAtOnce) Init() tea.Cmd                       { return tea.Quit }
+func (quitAtOnce) Update(tea.Msg) (tea.Model, tea.Cmd) { return quitAtOnce{}, nil }
+func (quitAtOnce) View() string                        { return "x" }
+
+// The forms take the alternate screen when the render mode asks for it; the
+// download card never does, because its last frame has to stay on screen.
+func TestProgramOptions_AlternateScreen(t *testing.T) {
+	if testInput != nil {
+		t.Fatal("another test left testInput set")
+	}
+	const enterAltScreen = "\x1b[?1049h"
+	drawn := func(opts []tea.ProgramOption) string {
+		var out bytes.Buffer
+		opts = append(opts, tea.WithInput(strings.NewReader("")), tea.WithOutput(&out))
+		if _, err := tea.NewProgram(quitAtOnce{}, opts...).Run(); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	t.Setenv("MOOFETCH_ALTSCREEN", "1")
+	if !strings.Contains(drawn(programOptions()), enterAltScreen) {
+		t.Error("forms must use the alternate screen when asked to")
+	}
+	if strings.Contains(drawn(inlineProgramOptions()), enterAltScreen) {
+		t.Error("inline programs must never use the alternate screen")
+	}
+	t.Setenv("MOOFETCH_ALTSCREEN", "0")
+	if strings.Contains(drawn(programOptions()), enterAltScreen) {
+		t.Error("alternate screen used although switched off")
+	}
+}
+
+// Both file lists cut a label wider than the terminal instead of wrapping it,
+// and are tall enough to show a short course at once.
+func TestSelectionLists_LongLabelsAreCut(t *testing.T) {
+	long := strings.Repeat("a", 300) + "FIN"
+	names := []string{long, "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "ultimo"}
+	var resources []Resource
+	var files []flatFile
+	for i, n := range names {
+		url := fmt.Sprintf("https://c.cl/%d", i)
+		resources = append(resources, Resource{Title: n, URL: url})
+		files = append(files, flatFile{file: FileItem{Name: n, URL: url}})
+	}
+	lists := map[string]func() error{
+		"resources": func() error {
+			_, err := selectResources(resources, false)
+			return err
+		},
+		"files": func() error {
+			_, err := selectFiles(Course{ID: 1, Name: "C"}, files, false)
+			return err
+		},
+	}
+	for name, show := range lists {
+		t.Run(name, func(t *testing.T) {
+			out := captureForms(t, "0")
+			scriptedInputs(t, []string{keyDown, keyEnter})
+			if err := show(); err != nil {
+				t.Fatal(err)
+			}
+			drawn := ansi.Strip(out.String())
+			if !strings.Contains(drawn, "aaaa") || !strings.Contains(drawn, "…") {
+				t.Fatalf("the list was not captured:\n%s", drawn)
+			}
+			if strings.Contains(drawn, "FIN") {
+				t.Errorf("the label was not cut:\n%s", drawn)
+			}
+			if !strings.Contains(drawn, "ultimo") {
+				t.Errorf("the whole list should be visible:\n%s", drawn)
+			}
+		})
 	}
 }

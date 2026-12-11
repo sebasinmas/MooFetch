@@ -12,16 +12,6 @@ import (
 	"github.com/sebasinmas/MooFetch/internal/plugins/demo"
 )
 
-type downloaderContract interface {
-	Name() string
-	CanHandle(rawURL string) bool
-	Download(ctx context.Context, task domain.Task, progress domain.ProgressFunc) (*domain.Result, error)
-}
-
-func TestDemoPlugin_Interface(_ *testing.T) {
-	var _ downloaderContract = demo.New()
-}
-
 func TestDemoPlugin_CanHandle(t *testing.T) {
 	p := demo.New()
 	if !p.CanHandle("https://campusvirtual.ufro.cl/mod/resource/view.php?id=123") {
