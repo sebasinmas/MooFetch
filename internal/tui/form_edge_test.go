@@ -76,8 +76,10 @@ func TestNormalizeCookie_Idempotent(t *testing.T) {
 }
 
 func TestCleanURLsDemo_EdgeCases(t *testing.T) {
-	if got := tui.CleanURLsDemo("  \r\n\t"); len(got) != 3 {
-		t.Errorf("whitespace-only input should yield 3 sample URLs, got %v", got)
+	for _, blank := range []string{"", "  \r\n\t"} {
+		if got := tui.CleanURLsDemo(blank); len(got) != 3 {
+			t.Errorf("blank input %q should yield 3 sample URLs, got %v", blank, got)
+		}
 	}
 	got := tui.CleanURLsDemo("http://a.cl/x\r\nhttp://a.cl/x\r\nplainname")
 	want := []string{"http://a.cl/x", "https://campusvirtual.ufro.cl/mod/resource/view.php?file=plainname"}

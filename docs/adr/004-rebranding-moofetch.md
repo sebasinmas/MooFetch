@@ -11,4 +11,4 @@
 - Variable de entorno `MOODLE_SESSION` y códigos de salida POSIX no cambian.
 
 ## 2. Consecuencias
-Cambio transversal que toca todos los imports; debe ejecutarse primero (TASK-01) y fusionarse antes de las demás tareas.
+Cambio transversal que toca todos los imports; debe ejecutarse primero y fusionarse antes de los demás cambios.

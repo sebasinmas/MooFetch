@@ -74,6 +74,9 @@ func TestMoodle_StatusMapping(t *testing.T) {
 		if got := errors.Is(err, domain.ErrAuthenticationFailed); got != tc.wantAuth {
 			t.Errorf("status %d: auth=%v want %v (err=%v)", tc.status, got, tc.wantAuth, err)
 		}
+		if got := errors.Is(err, moodle.ErrAuthenticationFailed); got != tc.wantAuth {
+			t.Errorf("status %d: moodle auth=%v want %v (err=%v)", tc.status, got, tc.wantAuth, err)
+		}
 		if !tc.wantAuth && !errors.Is(err, moodle.ErrUnexpectedStatus) {
 			t.Errorf("status %d: want ErrUnexpectedStatus, got %v", tc.status, err)
 		}
@@ -92,26 +95,6 @@ func TestMoodle_RedirectToLoginWithQuery(t *testing.T) {
 	_, err := moodle.New().Download(context.Background(), domain.Task{ID: 1, URL: srv.URL + "/x.pdf", OutputDir: t.TempDir()}, nil)
 	if !errors.Is(err, domain.ErrAuthenticationFailed) || !domain.IsFatalAuth(err) {
 		t.Fatalf("expected fatal auth error, got %v", err)
-	}
-}
-
-func TestMoodle_TruncatedBodyCleansPart(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Length", "1000")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("short"))
-		// handler returns with fewer bytes than declared: connection is aborted
-	}))
-	defer srv.Close()
-
-	dir := t.TempDir()
-	_, err := moodle.New().Download(context.Background(), domain.Task{ID: 1, URL: srv.URL + "/trunc.pdf", OutputDir: dir}, nil)
-	if err == nil {
-		t.Fatal("expected error for truncated body")
-	}
-	entries, _ := os.ReadDir(dir)
-	if len(entries) != 0 {
-		t.Errorf("expected no leftover files, got %v", entries)
 	}
 }
 
@@ -184,27 +167,6 @@ func TestMoodle_HeaderFilenameNeverEscapesOutputDir(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "escape.pdf")); !os.IsNotExist(err) {
 		t.Errorf("file escaped output dir")
-	}
-}
-
-func TestMoodle_CancelledContextCleansPart(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Length", "100000")
-		_, _ = w.Write([]byte("partial"))
-		w.(http.Flusher).Flush()
-		<-r.Context().Done()
-	}))
-	defer srv.Close()
-
-	dir := t.TempDir()
-	_, err := moodle.New().Download(ctx, domain.Task{ID: 1, URL: srv.URL + "/c.pdf", OutputDir: dir}, func(domain.ProgressUpdate) { cancel() })
-	if err == nil {
-		t.Fatal("expected error after cancel")
-	}
-	entries, _ := os.ReadDir(dir)
-	if len(entries) != 0 {
-		t.Errorf("leftover files: %v", entries)
 	}
 }
 

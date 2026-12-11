@@ -11,6 +11,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/sebasinmas/MooFetch/internal/domain"
 	"github.com/sebasinmas/MooFetch/internal/kernel"
 )
@@ -43,11 +44,14 @@ func TestProgressModel_RenderVisual(t *testing.T) {
 	}
 }
 
-type blockingPlugin struct{}
+type blockingPlugin struct{ started chan struct{} }
 
 func (b *blockingPlugin) Name() string            { return "blocking" }
 func (b *blockingPlugin) CanHandle(_ string) bool { return true }
 func (b *blockingPlugin) Download(ctx context.Context, task domain.Task, _ domain.ProgressFunc) (*domain.Result, error) {
+	if b.started != nil {
+		close(b.started)
+	}
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -190,4 +194,48 @@ func TestHyperlinkBlock_SkipsEmptyLines(t *testing.T) {
 // ansiStrip removes CSI and OSC escape sequences.
 func ansiStrip(s string) string {
 	return regexp.MustCompile("\x1b\\[[0-9;]*[A-Za-z]|\x1b\\][^\x1b]*\x1b\\\\").ReplaceAllString(s, "")
+}
+
+func TestProgress_EventUpdatesOnlyItsOwnTask(t *testing.T) {
+	m := newProgressModel(context.Background(), nil, []domain.Task{{ID: 1}, {ID: 2}, {ID: 3}}, "")
+	defer m.cancel()
+	m.applyEvent(domain.Event{TaskID: 2, Type: domain.EventTaskCompleted, Filename: "dos.pdf"})
+
+	if m.items[1].status != domain.EventTaskCompleted || m.items[1].filename != "dos.pdf" {
+		t.Errorf("task 2 = %+v", m.items[1])
+	}
+	for _, i := range []int{0, 2} {
+		if m.items[i].status == domain.EventTaskCompleted || m.items[i].filename == "dos.pdf" {
+			t.Errorf("task %d must not change: %+v", i+1, m.items[i])
+		}
+	}
+}
+
+func TestProgressSummary_CountsSuccessesFailuresAndBytes(t *testing.T) {
+	m := newProgressModel(context.Background(), nil, []domain.Task{{ID: 1}, {ID: 2}, {ID: 3}}, "debug.log")
+	defer m.cancel()
+	m.totalDuration = 2 * time.Second
+	m.results = []domain.Result{
+		{TaskID: 1, BytesRead: 1024},
+		{TaskID: 2, BytesRead: 4096, Err: errors.New("boom")},
+		{TaskID: 3, BytesRead: 512},
+	}
+	check := func(want ...string) string {
+		t.Helper()
+		out := ansi.Strip(m.renderSummary())
+		for _, w := range want {
+			if !regexp.MustCompile(w).MatchString(out) {
+				t.Errorf("summary lacks %q:\n%s", w, out)
+			}
+		}
+		return out
+	}
+	// A failed download adds nothing to the transferred bytes.
+	check(`en 2s`, `totales: 3`, `Exitosos:\s+2`, `Fallidos:\s+1`, `Transferido:\s+1\.5 KB`,
+		`Registro:\s+debug\.log`, `Revisa el registro`)
+
+	m.results[1].Err = nil
+	if out := check(`Fallidos:\s+0`); strings.Contains(out, "Revisa el registro") {
+		t.Errorf("no failures, no hint:\n%s", out)
+	}
 }

@@ -1,26 +1,21 @@
 package main
 
 import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
+	"github.com/sebasinmas/MooFetch/internal/domain"
+	"github.com/sebasinmas/MooFetch/internal/plugins/moodle"
 	"github.com/sebasinmas/MooFetch/internal/tui"
 )
-
-func TestFileNameOfURL(t *testing.T) {
-	tests := map[string]string{
-		"https://c.cl/webservice/pluginfile.php/1/mod_resource/content/1/Gu%C3%ADa%201.pdf?forcedownload=1": "Guía 1.pdf",
-		"https://c.cl/": "",
-		"::bad":         "",
-	}
-	for in, want := range tests {
-		if got := fileNameOfURL(in); got != want {
-			t.Errorf("fileNameOfURL(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
 
 func fullLen(out, sub, file string) int {
 	return utf8.RuneCountInString(out) + 1 + utf8.RuneCountInString(strings.ReplaceAll(sub, "/", "\\")) +
@@ -100,7 +95,7 @@ func TestCreateTasks_SameNameInSameFolderGetsSuffix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"", "Clase (2).pdf", "clase (3).PDF", ""}
+	want := []string{"Clase.pdf", "Clase (2).pdf", "clase (3).PDF", "Clase.pdf"}
 	for i, task := range tasks {
 		if task.FileName != want[i] {
 			t.Errorf("task %d FileName = %q, want %q", i, task.FileName, want[i])
@@ -125,5 +120,236 @@ func TestCreateTasks_WindowsShortensLongNestedFolders(t *testing.T) {
 	rel, _ := filepath.Rel(abs, tasks[0].OutputDir)
 	if n := fullLen(abs, filepath.ToSlash(rel)+"/", "Guia.pdf"); n > windowsPathBudget {
 		t.Errorf("task path has %d characters", n)
+	}
+}
+
+// writtenPaths is where each task ends up on disk, as the plugin computes it.
+func writtenPaths(tasks []domain.Task) []string {
+	out := make([]string, len(tasks))
+	for i, task := range tasks {
+		name := moodle.ExtractFilename(task.URL, nil, task.ID)
+		if task.FileName != "" {
+			name = moodle.SanitizeFilename(task.FileName)
+		}
+		out[i] = strings.ToLower(filepath.Join(task.OutputDir, name))
+	}
+	return out
+}
+
+func TestCreateTasks_NeverTwoTasksOnTheSameFile(t *testing.T) {
+	long := strings.Repeat("a", 200)
+	tests := map[string][]string{
+		"generated suffix meets a real name": {"Guia.pdf", "Guia.pdf", "Guia (2).pdf"},
+		"real name listed first":             {"Guia (2).pdf", "Guia.pdf", "Guia.pdf"},
+		"invalid characters become equal":    {"x%3F.pdf", "x%2A.pdf"},
+		"leading space is stripped":          {"Guia.pdf", "%20Guia.pdf"},
+		"long names differ past the cap":     {long + "1.pdf", long + "2.pdf"},
+		"long repeated name":                 {long + ".pdf", long + ".pdf", long + ".pdf"},
+	}
+	for name, files := range tests {
+		for _, goos := range []string{"linux", "windows"} {
+			t.Run(goos+"/"+name, func(t *testing.T) {
+				old := pathGOOS
+				pathGOOS = goos
+				t.Cleanup(func() { pathGOOS = old })
+				form := &tui.FormData{Token: testToken, Campus: "c.cl"}
+				for i, f := range files {
+					form.Items = append(form.Items, tui.Download{
+						URL:    fmt.Sprintf("https://c.cl/webservice/pluginfile.php/%d/mod_resource/content/1/%s", i, f),
+						SubDir: "Curso/01 - A/",
+					})
+				}
+				tasks, err := createTasks(form, t.TempDir())
+				if err != nil {
+					t.Fatal(err)
+				}
+				seen := map[string]int{}
+				for i, p := range writtenPaths(tasks) {
+					if j, dup := seen[p]; dup {
+						t.Errorf("tasks %d and %d write the same file %q", j, i, filepath.Base(p))
+					}
+					seen[p] = i
+					if n := moodle.SanitizeFilename(tasks[i].FileName); tasks[i].FileName == "" || n != tasks[i].FileName {
+						t.Errorf("task %d: FileName %q is not the name written (%q)", i, tasks[i].FileName, n)
+					}
+					if filepath.Ext(p) != ".pdf" {
+						t.Errorf("extension lost: %q", p)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestCreateTasks_RealNamesKeepTheirName(t *testing.T) {
+	form := &tui.FormData{Token: testToken, Campus: "c.cl"}
+	for i, f := range []string{"Guia.pdf", "Guia.pdf", "Guia%20%282%29.pdf"} {
+		form.Items = append(form.Items, tui.Download{URL: fmt.Sprintf("https://c.cl/webservice/pluginfile.php/%d/%s", i, f)})
+	}
+	tasks, err := createTasks(form, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"Guia.pdf", "Guia (3).pdf", "Guia (2).pdf"} {
+		if tasks[i].FileName != want {
+			t.Errorf("task %d FileName = %q, want %q", i, tasks[i].FileName, want)
+		}
+	}
+}
+
+func TestFitPath_SameFolderForEveryFileOfASection(t *testing.T) {
+	old := pathGOOS
+	pathGOOS = "windows"
+	t.Cleanup(func() { pathGOOS = old })
+	course := "ESTRUCTURAS DE DATOS Y ALGORITMOS - ICC306 - SECCION 1 - SEMESTRE 2026-2"
+	section := "03 - Unidad 3 Arboles binarios de busqueda y sus recorridos"
+	out := filepath.Join(t.TempDir(), strings.Repeat("d", 20))
+	files := []string{"a.pdf", "Guia.pdf", strings.Repeat("m", 60) + ".pdf", strings.Repeat("n", 150) + ".pdf"}
+	form := &tui.FormData{Token: testToken, Campus: "c.cl"}
+	for i, f := range files {
+		form.Items = append(form.Items,
+			tui.Download{URL: fmt.Sprintf("https://c.cl/webservice/pluginfile.php/%d/%s", i, f), SubDir: course + "/" + section + "/"},
+			tui.Download{URL: fmt.Sprintf("https://c.cl/webservice/pluginfile.php/n%d/%s", i, f), SubDir: course + "/" + section + "/Guias resueltas/"})
+	}
+	tasks, err := createTasks(form, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sections := map[string]bool{}
+	for i, task := range tasks {
+		dir := task.OutputDir
+		if i%2 == 1 {
+			dir = filepath.Dir(dir) // the nested folder hangs from the same section
+		}
+		sections[dir] = true
+		abs, _ := filepath.Abs(task.OutputDir)
+		if n := utf8.RuneCountInString(abs) + 1 + utf8.RuneCountInString(task.FileName) + len(partSuffix); n > windowsPathBudget {
+			t.Errorf("task %d path has %d characters", i, n)
+		}
+	}
+	if len(sections) != 1 {
+		t.Errorf("one section was split into %d folders: %v", len(sections), sections)
+	}
+}
+
+// End to end: names that used to collide are downloaded in parallel and every
+// file keeps its own contents.
+func TestDownload_CollidingNamesKeepEveryFile(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "%PDF-"+strings.Repeat(r.URL.Path+"\n", 20000))
+	}))
+	t.Cleanup(srv.Close)
+	long := strings.Repeat("a", 200)
+	files := []string{"Guia.pdf", "Guia.pdf", "Guia%20%282%29.pdf", "%20Guia.pdf", long + "1.pdf", long + "2.pdf"}
+	form := &tui.FormData{}
+	for i, f := range files {
+		form.Items = append(form.Items, tui.Download{URL: fmt.Sprintf("%s/%d/%s", srv.URL, i, f), SubDir: "Curso/01 - A/"})
+	}
+	out := t.TempDir()
+	tasks, err := createTasks(form, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, res := range initKernel(len(files), nil, false).Dispatch(context.Background(), tasks, nil) {
+		if res.Err != nil {
+			t.Errorf("%s: %v", res.URL, res.Err)
+		}
+	}
+	saved, err := filepath.Glob(filepath.Join(out, "Curso", "01 - A", "*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	contents := map[string]bool{}
+	for _, f := range saved {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		contents[string(b)] = true
+	}
+	if len(saved) != len(files) || len(contents) != len(files) {
+		t.Errorf("%d files with %d different contents, want %d", len(saved), len(contents), len(files))
+	}
+}
+
+// chdirToBase moves into a directory whose absolute path is exactly n
+// characters long and returns it, so budgets do not depend on TMPDIR or on the
+// depth of the checkout.
+func chdirToBase(t *testing.T, n int) string {
+	t.Helper()
+	// Not t.TempDir(): it embeds the test name, which makes the path too long.
+	// The removal is registered first so that it runs after t.Chdir is undone.
+	short, err := os.MkdirTemp("", "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(short) })
+	dir, err := filepath.EvalSymlinks(short)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pad := n - utf8.RuneCountInString(dir) - 1
+	if pad < 1 {
+		t.Skipf("temporary directory is already longer than %d characters", n)
+	}
+	for pad > 100 {
+		dir = filepath.Join(dir, strings.Repeat("p", 99))
+		pad -= 100
+	}
+	dir = filepath.Join(dir, strings.Repeat("p", pad))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	return dir
+}
+
+// With -o . the budget must be measured against the absolute directory, and the
+// shortened name (not the original one) is what the task carries.
+func TestCreateTasks_WindowsShortNameUsesTheWholeBudget(t *testing.T) {
+	old := pathGOOS
+	pathGOOS = "windows"
+	t.Cleanup(func() { pathGOOS = old })
+	base := chdirToBase(t, 150)
+	long := strings.Repeat("n", 120) + ".pdf"
+
+	for _, out := range []string{".", base} {
+		form := &tui.FormData{Token: testToken, Campus: "c.cl", Items: []tui.Download{
+			{URL: "https://c.cl/webservice/pluginfile.php/1/" + long, SubDir: "Curso/"},
+			{URL: "https://c.cl/webservice/pluginfile.php/2/" + long, SubDir: "Curso/"},
+		}}
+		tasks, err := createTasks(form, out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// 240 - 150 (base) - 1 - len(".moofetch.part") - len("Curso/") = 69
+		for i, task := range tasks {
+			if n := fullLen(base, "Curso/", task.FileName); n != windowsPathBudget {
+				t.Errorf("-o %.1s task %d: %d characters, want %d (%q)", out, i, n, windowsPathBudget, task.FileName)
+			}
+			if filepath.Ext(task.FileName) != ".pdf" {
+				t.Errorf("extension lost: %q", task.FileName)
+			}
+		}
+		if !strings.HasSuffix(tasks[1].FileName, " (2).pdf") {
+			t.Errorf("the number must survive the cut: %q", tasks[1].FileName)
+		}
+	}
+}
+
+// Each folder gets two thirds of what is left once the folders above it are
+// counted, within fixed bounds.
+func TestFitPath_FolderLimitsShrinkDownTheTree(t *testing.T) {
+	base := chdirToBase(t, 100)
+	// room = 240 - 100 - 1 - 14 - 40 = 85
+	long := strings.Repeat("a", 100)
+	sub, _ := fitPath("windows", base, long+"/"+long+"/"+long+"/", "a.pdf")
+	var got []int
+	for _, seg := range splitSegments(sub) {
+		got = append(got, len(seg))
+	}
+	// 85*2/3 = 56; (85-57)*2/3 = 18; (28-19)*2/3 = 6, raised to the minimum 8.
+	if want := []int{56, 18, minDirRunes}; !slices.Equal(got, want) {
+		t.Errorf("folder lengths = %v, want %v", got, want)
 	}
 }

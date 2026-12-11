@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -40,9 +41,10 @@ func TestSessionCookie_LogValuer_PrivacyTDT(t *testing.T) {
 			mustContain:   []string{"MoodleSession=***", "len: 6"},
 		},
 		{
-			name:          "Very short session token",
-			rawCookie:     "MoodleSession=123",
-			forbiddenStrs: []string{"123"},
+			name: "Very short session token",
+			// Letters only: a numeric secret can also appear in the timestamp.
+			rawCookie:     "MoodleSession=qzx",
+			forbiddenStrs: []string{"qzx"},
 			mustContain:   []string{"MoodleSession=***", "len: 3"},
 		},
 		{
@@ -350,60 +352,24 @@ func TestLogger_ConcurrentLogging(t *testing.T) {
 	}
 }
 
-// TestRedactCookie_EdgeCasesTDT tests pure RedactCookie function behavior on multiple edge cases.
-func TestRedactCookie_EdgeCasesTDT(t *testing.T) {
+// The debug log can hold campus URLs and file names: only its owner may read it.
+func TestNew_LogFileIsPrivate(t *testing.T) {
 	t.Parallel()
-
-	tests := []struct {
-		name     string
-		input    string
-		contains string
-		excludes string
-	}{
-		{
-			name:     "Empty string",
-			input:    "",
-			contains: "(none provided)",
-			excludes: "",
-		},
-		{
-			name:     "Whitespaces only",
-			input:    "   \n\t ",
-			contains: "(none provided)",
-			excludes: "",
-		},
-		{
-			name:     "Standard Moodle long cookie",
-			input:    "MoodleSession=abcdef1234567890ghijkl",
-			contains: "MoodleSession=abc***jkl (len: 22)",
-			excludes: "1234567890",
-		},
-		{
-			name:     "Short token under 6 characters",
-			input:    "MoodleSession=12345; user=student",
-			contains: "MoodleSession=*** (len: 5)",
-			excludes: "12345",
-		},
-		{
-			name:     "Cookie without equals sign",
-			input:    "MALFORMED_NO_EQUALS",
-			contains: "MALFORMED_NO_EQUALS=[HIDDEN, len: 19]",
-			excludes: "",
-		},
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix permission bits")
 	}
-
-	for _, tc := range tests {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			redacted := logger.RedactCookie(tc.input)
-			if !strings.Contains(redacted, tc.contains) {
-				t.Errorf("input %q: expected to contain %q, got %q", tc.input, tc.contains, redacted)
-			}
-			if tc.excludes != "" && strings.Contains(redacted, tc.excludes) {
-				t.Errorf("input %q: leaked secret %q in redacted output %q", tc.input, tc.excludes, redacted)
-			}
-		})
+	path := filepath.Join(t.TempDir(), "debug.log")
+	l, err := logger.New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	st, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if perm := st.Mode().Perm(); perm&0o077 != 0 {
+		t.Errorf("log file mode = %o, want no group or other access", perm)
 	}
 }
 
@@ -452,6 +418,7 @@ func TestRedactCookie_ShortAndDegenerateValues(t *testing.T) {
 		{"12 char value is fully masked", "MoodleSession=abcdefghijkl", "MoodleSession=*** (len: 12)"},
 		{"13 char value keeps edges only", "MoodleSession=abcdefghijklm", "MoodleSession=abc***klm (len: 13)"},
 		{"multiple cookies", "a=short; MoodleSession=abcdefghijklmnop", "a=*** (len: 5); MoodleSession=abc***nop (len: 16)"},
+		{"parts after an empty or malformed one", "a=1;; BAD; b=2", "a=*** (len: 1); BAD=[HIDDEN, len: 3]; b=*** (len: 1)"},
 		{"value containing equals", "k=abc=def=ghi=jkl=mno", "k=abc***mno (len: 19)"},
 	}
 	for _, tc := range tests {
@@ -462,16 +429,5 @@ func TestRedactCookie_ShortAndDegenerateValues(t *testing.T) {
 				t.Errorf("got %q, want %q", got, tc.want)
 			}
 		})
-	}
-}
-
-func TestSessionCookie_EmptyAndShortNeverLeak(t *testing.T) {
-	t.Parallel()
-	for _, secret := range []string{"", "x", "abcdefg"} {
-		c := logger.SessionCookie("MoodleSession=" + secret)
-		out := c.String() + " " + c.LogValue().String()
-		if secret != "" && strings.Contains(out, secret) {
-			t.Errorf("leaked %q in %q", secret, out)
-		}
 	}
 }

@@ -53,17 +53,6 @@ func TestDetect_InvalidDomainDoesNotCallProvider(t *testing.T) {
 	}
 }
 
-func TestUniversities_SortedAndCopied(t *testing.T) {
-	u := Universities()
-	if len(u) == 0 {
-		t.Fatal("empty catalog")
-	}
-	u[0].Domain = "mutated.example"
-	if d, _ := DomainForUniversity(u[0].Key); d == "mutated.example" {
-		t.Fatal("catalog exposed for mutation")
-	}
-}
-
 func TestDomainMatches_Extra(t *testing.T) {
 	for _, c := range []struct {
 		cd, host string

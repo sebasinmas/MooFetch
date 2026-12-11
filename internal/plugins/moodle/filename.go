@@ -63,6 +63,19 @@ func sanitizeFilename(name string) string {
 	return name
 }
 
+// SanitizeFilename is the name the plugin writes a file under when asked to save
+// it as name. Unlike one pass of sanitizeFilename the result is stable: asking
+// again for it changes nothing, so callers can tell two destinations apart.
+func SanitizeFilename(name string) string {
+	for {
+		clean := sanitizeFilename(name)
+		if clean == name {
+			return clean
+		}
+		name = clean
+	}
+}
+
 // lastPathSegment returns what follows the last "/" ignoring trailing slashes.
 func lastPathSegment(name string) string {
 	name = strings.TrimRight(name, "/")

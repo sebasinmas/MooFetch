@@ -76,10 +76,12 @@ func RunInteractiveFormWithAuth(ctx context.Context, opts *AuthOptions, isDemo b
 	if opts == nil || (opts.Login == nil && (opts.Detect == nil || (isDemo && opts.Scan == nil))) {
 		return RunInteractiveForm(isDemo)
 	}
-	notice := opts.Notice
-	if notice == nil {
-		notice = io.Discard
+	out := opts.Notice
+	if out == nil {
+		out = io.Discard
 	}
+	takeNotices() // nothing from an earlier run
+	notice := noticeRecorder{out: out}
 
 	sel, err := askAuthStep(opts)
 	if err != nil {

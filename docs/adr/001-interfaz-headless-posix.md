@@ -1,6 +1,6 @@
 # ADR 001: Interfaz Headless, Tuberías Unix y Códigos de Salida POSIX para Integración Externa
 
-> **Nota histórica:** este ADR se escribió antes del rebranding (ver [ADR 004](004-rebranding-moofetch.md)). Los nombres `godownloader`, `cmd/godownloader` y `.godownload.part` son históricos; hoy el producto es **MooFetch**, el entrypoint es `cmd/moofetch` y el sufijo temporal es `.moofetch.part`.
+> **Nota histórica:** este ADR se escribió antes del rebranding (ver [ADR 004](004-rebranding-moofetch.md)). Los nombres `godownloader`, `cmd/godownloader` y `.godownload.part` son históricos; hoy el producto es **MooFetch**, el entrypoint es `cmd/moofetch` y el sufijo temporal es `.moofetch.part`. Además, el asistente se abre siempre que `stdin` sea una terminal: `--headless` o una salida redirigida solo cambian cómo se muestra el progreso.
 
 - **Estado:** Aceptado (Accepted)
 - **Fecha:** 2026-09-04
@@ -81,7 +81,7 @@ Ante cualquier señal de corte o disparo del Circuit Breaker de autenticación, 
 ### Negativas / Compromisos (Trade-offs)
 
 1. **Mayor Rigor en Pruebas:**
-   - Requiere mantener suites de tests dedicadas para validar escenarios con y sin TTY (`cobra_test.go`, `headless_pipe_test.go`, `exitcode_test.go`), así como emulación de tuberías en memoria (`io.Pipe`).
+   - Requiere mantener suites de tests dedicadas para validar escenarios con y sin TTY (`cobra_test.go`, `exitcode_test.go`), así como emulación de tuberías en memoria (`io.Pipe`).
 2. **Duplicación de la Lógica de Progreso:**
    - Se mantiene un renderizador reactivo rico para TUI (`tui/progress.go` en Bubble Tea) y un emisor secuencial simplificado para Headless (`tui/headless.go`). Sin embargo, ambos son observadores puros que consumen los mismos eventos atómicos emitidos por el `kernel.Kernel` (`EventTaskStarted`, `EventTaskProgress`, etc.), mitigando la dispersión lógica.
 

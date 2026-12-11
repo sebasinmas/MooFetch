@@ -1,9 +1,11 @@
 package kernel_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/sebasinmas/MooFetch/internal/domain"
 	"github.com/sebasinmas/MooFetch/internal/kernel"
+	"github.com/sebasinmas/MooFetch/internal/logger"
 )
 
 func mkTasks(n int, prefix string) []domain.Task {
@@ -216,5 +219,31 @@ func TestKernel_NoPluginsAndNilRegistry(t *testing.T) {
 	k = kernel.New(kernel.WithRegistry(nil))
 	if _, err := k.ResolvePlugin("x"); !errors.Is(err, kernel.ErrNoPluginFound) {
 		t.Errorf("got %v", err)
+	}
+}
+
+// What the debug log must say about a batch: every start, success and failure,
+// and why the batch was cut short.
+func TestKernel_LoggerRecordsEveryOutcome(t *testing.T) {
+	var buf bytes.Buffer
+	registry := kernel.NewRegistry()
+	registry.Register(&selectivePlugin{errs: map[string]error{
+		"u/fail": errors.New("boom-download"),
+		"u/auth": fmt.Errorf("x: %w", domain.ErrAuthenticationFailed),
+	}})
+	k := kernel.New(kernel.WithConcurrency(1), kernel.WithRegistry(registry), kernel.WithLogger(logger.NewWriter(&buf)))
+	k.Dispatch(context.Background(), []domain.Task{{ID: 1, URL: "u/ok"}, {ID: 2, URL: "u/fail"}, {ID: 3, URL: "u/auth"}}, nil)
+	kernel.New(kernel.WithLogger(logger.NewWriter(&buf))).
+		Dispatch(context.Background(), []domain.Task{{ID: 4, URL: "u/nobody"}}, nil)
+
+	for _, want := range []string{
+		`msg="task queued" task_id=1`, `msg="task success" task_id=1`,
+		`msg="task error" task_id=2`, "boom-download",
+		"fallo de autenticación",
+		`msg="task error" task_id=4`,
+	} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("log lacks %q:\n%s", want, buf.String())
+		}
 	}
 }

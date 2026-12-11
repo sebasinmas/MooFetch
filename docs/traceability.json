@@ -46,13 +46,13 @@
   {
     "id": "TR-005",
     "titulo": "Extracción automática de MoodleSession (Chrome/Chromium/Edge/Opera/Brave vía kooky)",
-    "descripcion": "Adaptador kooky que lee la cookie MoodleSession de los navegadores locales, con consentimiento previo y fallback a pegado manual. Implementado en código y cubierto por tests con proveedor falso; la verificación manual por navegador está pendiente (TR-007 a TR-010). Firefox necesita además la lectura de su copia de sesión (TR-006).",
+    "descripcion": "Adaptador kooky que lee la cookie MoodleSession de los navegadores locales, con consentimiento previo y fallback a pegado manual. Implementado en código y cubierto por tests con proveedor falso; la verificación manual por navegador está pendiente (TR-007 a TR-010 y TR-044). Firefox necesita además la lectura de su copia de sesión (TR-006).",
     "fecha": "2026-09-29",
     "estado": "implementado",
     "rama": "develop",
     "commit": "68ef9f3",
     "version": "v1.1.0",
-    "evidencia": ["internal/auth/kooky.go", "internal/auth/auth.go", "internal/tui/authstep.go", "docs/adr/003-deteccion-automatica-de-token.md", "docs/tasks/TASK-04-token-autodetect.md"]
+    "evidencia": ["internal/auth/kooky.go", "internal/auth/auth.go", "internal/tui/authstep.go", "docs/adr/003-deteccion-automatica-de-token.md"]
   },
   {
     "id": "TR-006",
@@ -74,7 +74,7 @@
     "rama": null,
     "commit": null,
     "version": null,
-    "evidencia": ["docs/tasks/TASK-08-verificacion-manual-navegadores.md", "docs/adr/003-deteccion-automatica-de-token.md"]
+    "evidencia": ["docs/adr/003-deteccion-automatica-de-token.md"]
   },
   {
     "id": "TR-008",
@@ -85,7 +85,7 @@
     "rama": null,
     "commit": null,
     "version": null,
-    "evidencia": ["docs/tasks/TASK-08-verificacion-manual-navegadores.md", "docs/adr/003-deteccion-automatica-de-token.md"]
+    "evidencia": ["docs/adr/003-deteccion-automatica-de-token.md"]
   },
   {
     "id": "TR-009",
@@ -96,7 +96,7 @@
     "rama": null,
     "commit": null,
     "version": null,
-    "evidencia": ["docs/tasks/TASK-08-verificacion-manual-navegadores.md", "docs/adr/003-deteccion-automatica-de-token.md"]
+    "evidencia": ["docs/adr/003-deteccion-automatica-de-token.md"]
   },
   {
     "id": "TR-010",
@@ -107,7 +107,7 @@
     "rama": null,
     "commit": null,
     "version": null,
-    "evidencia": ["docs/tasks/TASK-08-verificacion-manual-navegadores.md", "docs/adr/003-deteccion-automatica-de-token.md"]
+    "evidencia": ["docs/adr/003-deteccion-automatica-de-token.md"]
   },
   {
     "id": "TR-011",
@@ -134,13 +134,13 @@
   {
     "id": "TR-013",
     "titulo": "Cobertura de tests superior al 80% por paquete",
-    "descripcion": "Todos los paquetes por sobre 80% y total 93.1% (TASK-06). Pruebas sin TTY, red ni navegadores reales.",
+    "descripcion": "Todos los paquetes por sobre 80% y total 93.1%. Pruebas sin TTY, red ni navegadores reales.",
     "fecha": "2026-09-29",
     "estado": "implementado",
     "rama": "develop",
     "commit": "0bd7ed9",
     "version": "v1.1.0",
-    "evidencia": ["docs/tasks/TASK-06-coverage-80.md", "cmd/moofetch/helpers_test.go"]
+    "evidencia": ["cmd/moofetch/helpers_test.go"]
   },
   {
     "id": "TR-014",
@@ -156,7 +156,7 @@
   {
     "id": "TR-015",
     "titulo": "golangci-lint en CI",
-    "descripcion": "Jobs de CI nuevos en ci.yml: golangci-lint (v2, config .golangci.yml), verificación de la tabla de trazabilidad y goreleaser check. Aún no se han ejecutado en GitHub; se verán en la PR a develop.",
+    "descripcion": "Jobs de CI nuevos en ci.yml: golangci-lint (v2, config .golangci.yml), verificación de la tabla de trazabilidad y goreleaser check. Corren en GitHub en las PR a main y develop (comprobado el 2026-12-11).",
     "fecha": "2026-10-24",
     "estado": "implementado",
     "rama": "develop",
@@ -167,7 +167,7 @@
   {
     "id": "TR-016",
     "titulo": "Extensión de navegador",
-    "descripcion": "Extensión (WebExtensions / Chrome MV3) que capture enlaces y sesión y los envíe a un daemon (cmd/moofetch-daemon) por stdin JSON o WebSocket, reutilizando kernel y dominio. Nota 2026-10-25: pierde urgencia si la autenticación por API móvil de Moodle (TR-036 a TR-038) funciona en el campus, porque elimina la lectura de cookies del navegador.",
+    "descripcion": "Extensión (WebExtensions / Chrome MV3) que capture enlaces y sesión y los envíe a un daemon (cmd/moofetch-daemon) por stdin JSON o WebSocket, reutilizando kernel y dominio. Pierde urgencia: el acceso por la API móvil de Moodle (TR-036 a TR-038) funciona en el campus probado y no necesita leer cookies del navegador.",
     "fecha": null,
     "estado": "por implementar",
     "rama": null,
@@ -195,18 +195,18 @@
     "rama": "develop",
     "commit": "52df60b",
     "version": "v2.0.0",
-    "evidencia": ["internal/tui/authstep.go", "internal/tui/form.go", "internal/auth/kooky.go", "internal/auth/auth.go", "docs/tasks/TASK-09-orden-logo-campus.md"]
+    "evidencia": ["internal/tui/authstep.go", "internal/tui/form.go", "internal/auth/kooky.go", "internal/auth/auth.go"]
   },
   {
     "id": "TR-019",
     "titulo": "Verificación manual de autodetección en Firefox (session store)",
-    "descripcion": "Comprobar con una sesión real del campus que MooFetch obtiene MoodleSession desde sessionstore-backups en Firefox (Linux al menos). Ver TASK-07.",
+    "descripcion": "Comprobar con una sesión real del campus que MooFetch obtiene MoodleSession desde sessionstore-backups en Firefox (Linux al menos).",
     "fecha": null,
     "estado": "por implementar",
     "rama": null,
     "commit": null,
     "version": null,
-    "evidencia": ["docs/tasks/TASK-07-firefox-session-store.md"]
+    "evidencia": ["internal/auth/firefox.go", "docs/adr/003-deteccion-automatica-de-token.md"]
   },
   {
     "id": "TR-020",
@@ -255,7 +255,7 @@
   {
     "id": "TR-024",
     "titulo": "Patchnotes legibles en GitHub: changelog agrupado y validación de títulos de PR",
-    "descripcion": "GoReleaser reorganizado: grupos (incompatibles, feat, fix, seguridad, rendimiento, refactor, dependencias), header con verificación de checksums y footer con comparación de tags. Workflow que valida títulos de PR convencionales, plantilla de PR con nota de versión y CONTRIBUTING.md. Los workflows aún no se han ejecutado en GitHub.",
+    "descripcion": "GoReleaser agrupa las notas por tipo de cambio (incompatibles, feat, fix, seguridad, rendimiento, refactor, dependencias y otros). Cada línea muestra solo el asunto del commit, sin el prefijo de tipo, hash ni autor. El encabezado lista las descargas y deja plegada la verificación de checksums; el pie enlaza la comparación entre tags y el estado de las funcionalidades. Un workflow valida los títulos de PR convencionales; hay plantilla de PR y CONTRIBUTING.md. Los workflows ya corren en GitHub.",
     "fecha": "2026-10-24",
     "estado": "implementado",
     "rama": "develop",
@@ -266,7 +266,7 @@
   {
     "id": "TR-025",
     "titulo": "Asistente interactivo: elegir recursos escaneados en vez de pegar enlaces",
-    "descripcion": "El asistente pide la URL de una página del curso (el host debe ser el del campus elegido), la lee con el escáner mostrando un spinner y presenta los nombres de los recursos con todos marcados; Espacio desmarca, Ctrl+A alterna todos, / filtra. El pegado manual de enlaces queda como alternativa (URL vacía o escaneo fallido, incluida la sesión expirada) y es el único paso en --demo. El recuadro final «Considera comprarle un completo» es un hipervínculo OSC 8 a ko-fi.com/sebasinmas (toda la caja es clicable en terminales compatibles y la dirección se ve en texto). Todas las ayudas de teclado del pie de los formularios están en español (internal/tui/keymap.go). Verificado por el dueño en uso real.",
+    "descripcion": "El asistente pide la URL de una página del curso (el host debe ser el del campus elegido), la lee con el escáner mostrando un spinner y presenta los nombres de los recursos con todos marcados; Espacio desmarca, Ctrl+A alterna todos, / filtra. El pegado manual de enlaces queda como alternativa (URL vacía o escaneo fallido, incluida la sesión expirada); --demo recorre el asistente completo desde TR-026. El recuadro final «Considera comprarle un completo» es un hipervínculo OSC 8 a ko-fi.com/sebasinmas (toda la caja es clicable en terminales compatibles y la dirección se ve en texto). Todas las ayudas de teclado del pie de los formularios están en español (internal/tui/keymap.go). Verificado por el dueño en uso real.",
     "fecha": "2026-10-24",
     "estado": "implementado",
     "rama": "develop",
@@ -288,7 +288,7 @@
   {
     "id": "TR-027",
     "titulo": "README orientado a nuevos usuarios, con demo arriba y badges de estado",
-    "descripcion": "README reorganizado para quien llega por primera vez: título, badges dinámicos (CI de main, última release, descargas, versión de Go, licencia) y el GIF de demo arriba; por qué usarlo (incluido cargar todo el curso en NotebookLM); instalación con guía amd64/arm64 por sistema; uso paso a paso; pipelines, referencia, privacidad y roadmap; y al final lo técnico (compilar, arquitectura). ci.yml ahora también corre en push a main para que el badge de CI muestre un estado real.",
+    "descripcion": "README pensado para quien llega por primera vez: badges y GIF de demo arriba, instalación por sistema, uso paso a paso, scripts y privacidad, y al final lo técnico. La arquitectura y el estado de las funcionalidades viven en docs/. ci.yml también corre en push a main para que el badge de CI muestre un estado real.",
     "fecha": "2026-10-25",
     "estado": "implementado",
     "rama": "develop",
@@ -299,13 +299,13 @@
   {
     "id": "TR-028",
     "titulo": "Configuración local de asistentes de IA fuera del repositorio (.claude/ y CLAUDE.md)",
-    "descripcion": "Se agregan .claude/ y CLAUDE.md al .gitignore y se dejan de versionar .claude/agents/test-coverage-engineer.md y CLAUDE.md (los archivos siguen en la máquina de quien los usa; el historial anterior los conserva). TASK-06 ya no enlaza a esa ruta.",
+    "descripcion": "Se agregan .claude/ y CLAUDE.md al .gitignore y se dejan de versionar .claude/agents/test-coverage-engineer.md y CLAUDE.md (los archivos siguen en la máquina de quien los usa; el historial anterior los conserva).",
     "fecha": "2026-10-25",
     "estado": "implementado",
     "rama": "develop",
     "commit": "56627c8",
     "version": "v3.0.0",
-    "evidencia": [".gitignore", "docs/tasks/TASK-06-coverage-80.md"]
+    "evidencia": [".gitignore"]
   },
   {
       "id": "TR-029",
@@ -403,19 +403,18 @@
   {
       "id": "TR-036",
       "titulo": "Spike de la API móvil de Moodle (compuerta humana)",
-      "descripcion": "Verificado por el dueño el 2026-10-25 en campusvirtual.ufro.cl (Moodle 3.5.4+, build 2019): login/token.php entrega token con usuario y contraseña (login directo, sin SSO), core_webservice_get_site_info responde, core_enrol_get_users_courses y core_course_get_contents están disponibles (10 cursos; el primero con 5 secciones, 41 módulos y 8 archivos). Resultado en docs/tasks/TASK-10-spike-api-movil.md y diseño en docs/adr/006-autenticacion-api-movil.md.",
+      "descripcion": "Verificado por el dueño el 2026-10-25 en campusvirtual.ufro.cl (Moodle 3.5.4+, build 2019): login/token.php entrega token con usuario y contraseña (login directo, sin SSO), core_webservice_get_site_info responde, core_enrol_get_users_courses y core_course_get_contents están disponibles (10 cursos; el primero con 5 secciones, 41 módulos y 8 archivos). La prueba se hizo con scripts/spike-api-movil.sh; el diseño está en docs/adr/006-autenticacion-api-movil.md.",
       "fecha": "2026-10-25",
       "estado": "implementado",
       "rama": "develop",
       "commit": null,
       "version": "v3.0.0",
-      "evidencia": [    "docs/tasks/TASK-10-spike-api-movil.md"
-      ]
+      "evidencia": ["docs/adr/006-autenticacion-api-movil.md", "scripts/spike-api-movil.sh"]
   },
   {
       "id": "TR-037",
       "titulo": "Autenticación por API móvil: usuario y contraseña a token en memoria",
-      "descripcion": "Entrada por defecto del asistente si el spike lo permite: usuario y contraseña (enmascarada) se cambian por un token vía login/token.php; la contraseña se descarta de inmediato y el token vive solo en memoria. La cookie del navegador queda como alternativa (--auth api|cookie).",
+      "descripcion": "Entrada por defecto del asistente (viabilidad confirmada en TR-036): usuario y contraseña (enmascarada) se cambian por un token vía login/token.php; la contraseña se descarta de inmediato y el token vive solo en memoria. La cookie del navegador queda como alternativa (--auth api|cookie).",
       "fecha": "2026-10-25",
       "estado": "implementado",
       "rama": "develop",
@@ -490,5 +489,253 @@
       "evidencia": [    "internal/tui/keymap.go",
           "internal/tui/render.go"
       ]
+  },
+  {
+    "id": "TR-043",
+    "titulo": "Errores visibles en Windows, sin archivos pisados y una sola carpeta por sección",
+    "descripcion": "Con pantalla alternativa, los avisos (contraseña incorrecta, sesión expirada, curso ilegible) se repiten sobre el siguiente formulario. Los nombres se comparan tal como se escriben en disco, así dos archivos nunca comparten destino. Las carpetas se acortan sin mirar los archivos que contienen, así una sección no se reparte en varias. Falta verlo en un Windows real (TR-035).",
+    "fecha": "2026-12-11",
+    "estado": "implementado",
+    "rama": "develop",
+    "commit": "9efbf9e",
+    "version": null,
+    "evidencia": [
+      "internal/tui/notice.go",
+      "internal/tui/notice_test.go",
+      "cmd/moofetch/main.go",
+      "cmd/moofetch/paths.go",
+      "cmd/moofetch/paths_test.go"
+    ]
+  },
+  {
+    "id": "TR-044",
+    "titulo": "Verificación manual de autodetección en Brave",
+    "descripcion": "Probar con una sesión real del campus que la cookie se detecta en Brave. Está registrado en kooky, pero no se ha probado.",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": ["internal/auth/kooky.go", "docs/adr/003-deteccion-automatica-de-token.md"]
+  },
+  {
+    "id": "TR-045",
+    "titulo": "Carpetas anidadas en la ruta con cookie",
+    "descripcion": "El acceso con usuario y contraseña conserva las subcarpetas (TR-041). Con cookie, el escáner solo expande un nivel de carpeta, la selección no agrupa por carpeta y los archivos quedan directamente en la carpeta de salida.",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": ["internal/plugins/moodle/scan.go", "docs/adr/005-scan-de-recursos.md"]
+  },
+  {
+    "id": "TR-046",
+    "titulo": "Soporte para Canvas LMS y Blackboard Learn",
+    "descripcion": "Plugins para otras plataformas. El ADR 002 diseña el núcleo para admitirlas, pero no hay código ni una decisión registrada sobre cuál hacer ni cómo autenticar.",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": ["docs/adr/002-arquitectura-modular-y-dominio.md", "docs/architecture.md"]
+  },
+  {
+    "id": "TR-047",
+    "titulo": "Instalación con gestores de paquetes (brew, scoop, winget y AUR)",
+    "descripcion": "Publicar MooFetch en gestores de paquetes. Hoy solo se distribuyen los archivos de cada release. No hay un ADR sobre este tema.",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": [".goreleaser.yaml"]
+  },
+  {
+    "id": "TR-048",
+    "titulo": "Actualizar textos desactualizados del programa",
+    "descripcion": "La ayuda del comando raíz dice que descarga con la cookie del navegador, aunque por defecto se entra con usuario y contraseña; también dice que --headless quita la interfaz, y en una terminal el asistente se abre igual (solo cambia el progreso). El splash dice «Moodle v4+», pero el campus verificado usa Moodle 3.5.4+ (ADR 006).",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": ["cmd/moofetch/root.go", "internal/tui/splash.go", "docs/adr/006-autenticacion-api-movil.md"]
+  },
+  {
+    "id": "TR-049",
+    "titulo": "Errores de descarga ilegibles en modo cookie",
+    "descripcion": "Prioridad alta. Sin token, la limpieza de secretos intercala «REDACTED» entre cada carácter del mensaje de error, así que no se puede leer la causa del fallo. Corregir y probar el texto del error en modo cookie.",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": ["internal/plugins/moodle/moodle.go"]
+  },
+  {
+    "id": "TR-050",
+    "titulo": "Sesión expirada con descargas en paralelo termina con código 130",
+    "descripcion": "Prioridad alta. Con varias descargas a la vez, una sesión expirada cancela las demás y el programa informa interrupción (130) en vez de fallo de autenticación (77).",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": ["cmd/moofetch/exitcode.go", "docs/adr/006-autenticacion-api-movil.md"]
+  },
+  {
+    "id": "TR-051",
+    "titulo": "Un curso que no se puede leer se omite y el programa termina con código 0",
+    "descripcion": "Prioridad alta. Si falla la lectura de uno de los cursos elegidos, solo aparece un aviso, el resumen no lo cuenta y el código es 0. Ofrecer reintentar u omitir, listar los cursos fallidos al final y terminar con error.",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": ["internal/tui/apistep.go"]
+  },
+  {
+    "id": "TR-052",
+    "titulo": "Compilar las releases con una versión de Go con soporte",
+    "descripcion": "Prioridad alta. Las releases toman la versión de go.mod (1.24.2), que ya no tiene soporte, y no es la misma que usa CI. Actualizar Go y las dependencias golang.org/x, y comprobar con govulncheck.",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": ["go.mod", ".github/workflows/release.yml"]
+  },
+  {
+    "id": "TR-053",
+    "titulo": "Interrumpir la descarga puede terminar con código 0",
+    "descripcion": "Prioridad media. La barra de progreso lee los resultados antes de que terminen las descargas canceladas, así que una interrupción puede tratarse como éxito.",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": ["internal/tui/progress.go"]
+  },
+  {
+    "id": "TR-054",
+    "titulo": "Acceso denegado por la API deja un bucle de inicio de sesión",
+    "descripcion": "Prioridad media. Si el campus acepta el login pero deniega las consultas, el asistente dice que la sesión expiró y vuelve a pedir las credenciales sin ofrecer otra vía de entrada.",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": ["internal/plugins/moodle/api.go", "internal/tui/apistep.go"]
+  },
+  {
+    "id": "TR-055",
+    "titulo": "Decodificar entidades HTML en nombres de curso, sección y carpeta",
+    "descripcion": "Prioridad media. Un nombre con «&amp;» u otras entidades aparece así en las listas y en las carpetas del disco.",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": ["internal/plugins/moodle/api.go"]
+  },
+  {
+    "id": "TR-056",
+    "titulo": "Campus en un subdirectorio o con puerto propio",
+    "descripcion": "Prioridad media. De la dirección del campus solo se conserva el host: la ruta se descarta sin avisar y un puerto se rechaza como dominio inválido. Admitirlos o rechazarlos con claridad antes de pedir las credenciales.",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": ["internal/auth/auth.go", "cmd/moofetch/api.go"]
+  },
+  {
+    "id": "TR-057",
+    "titulo": "go install instala una versión antigua",
+    "descripcion": "Prioridad media. Al módulo le falta el sufijo de versión mayor, así que go install con @latest resuelve v1.1.0. El README ya no recomienda esta vía; falta renombrar el módulo o decidir no admitirla.",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": ["go.mod"]
+  },
+  {
+    "id": "TR-058",
+    "titulo": "Exigir tests y rama correcta antes de publicar una release",
+    "descripcion": "Prioridad media. El workflow publica cualquier tag v* sin ejecutar tests ni comprobar que el commit esté en main.",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": [".github/workflows/release.yml"]
+  },
+  {
+    "id": "TR-059",
+    "titulo": "Reducir permisos y fijar versiones en los workflows",
+    "descripcion": "Prioridad media. CI debe declarar permisos de solo lectura, y las actions y GoReleaser deben fijarse a versiones exactas.",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": [".github/workflows/ci.yml", ".github/workflows/release.yml"]
+  },
+  {
+    "id": "TR-060",
+    "titulo": "Comandos de test de Windows que fallan en PowerShell",
+    "descripcion": "Prioridad media. El LEEME.txt que genera build-windows-test.sh no entrecomilla -test.v ni -test.run, y PowerShell los parte. Falta además el paso de revisión de pantallas que sí está en docs/workflow.md.",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": ["scripts/build-windows-test.sh", "docs/workflow.md"]
+  },
+  {
+    "id": "TR-061",
+    "titulo": "Ejecutar los tests en Windows",
+    "descripcion": "Prioridad media. CI solo compila para Windows: los tests no se ejecutan ahí salvo en la verificación manual (TR-035). No tener runners de Windows fue una decisión (TR-033) que conviene revisar.",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": [".github/workflows/ci.yml", "docs/workflow.md"]
+  },
+  {
+    "id": "TR-062",
+    "titulo": "Pendientes de prioridad baja",
+    "descripcion": "Privacidad: la copia temporal de datos de Firefox puede quedar en disco si se interrumpe la lectura, y no se avisa si no se pudo borrar (el texto de consentimiento tampoco lo menciona); quitar caracteres de control de los nombres que envía el servidor; no pasar credenciales como argumentos en el script de prueba de la API; ampliar la limpieza de secretos de --log; evitar que doctor muestre parte de una ruta de usuario; revisar si la cookie debe enviarse también al dominio padre del campus. Robustez: avisar de los archivos omitidos por su URL; admitir campus sin slasharguments; no guardar páginas HTML como si fueran documentos; atender SIGTERM en todo el asistente; devolver código 2 en todos los errores de uso; no hablar de cookie en errores de la ruta por API. Build: marcar como obligatorios todos los checks de CI y hacer que build-windows-test.sh use siempre la raíz de este repositorio.",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": ["internal/auth/store.go", "internal/plugins/moodle/moodle.go", "internal/tui/apistep.go", "cmd/moofetch/exitcode.go", "cmd/moofetch/doctor.go", "scripts/build-windows-test.sh", ".github/workflows/ci.yml"]
+  },
+  {
+    "id": "TR-063",
+    "titulo": "Huecos de tests que quedan",
+    "descripcion": "Prioridad media. No hay test que falle si se ignora el error al cerrar el archivo descargado, ni test de Ctrl+C durante los indicadores de espera del asistente. Tampoco se comprueba que las pantallas reales usen las opciones de pantalla alternativa (requiere una terminal real).",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": ["internal/plugins/moodle/moodle.go", "internal/tui/apistep.go", "internal/tui/scanstep_test.go"]
+  },
+  {
+    "id": "TR-064",
+    "titulo": "Salir al empezar la descarga puede dejar la interfaz colgada",
+    "descripcion": "Prioridad baja. Si q o Ctrl+C se procesa antes de que arranque la goroutine de descarga, la pantalla de progreso queda esperando para siempre. A mano es casi imposible provocarlo; apareció al repetir los tests muchas veces. Ningún test lo cubre.",
+    "fecha": null,
+    "estado": "por implementar",
+    "rama": null,
+    "commit": null,
+    "version": null,
+    "evidencia": ["internal/tui/progress.go"]
   }
 ]

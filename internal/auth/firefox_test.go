@@ -30,11 +30,12 @@ func mozLz4(t *testing.T, plain []byte) []byte {
 	return append(out, dst[:n]...)
 }
 
+// The first entry has no value: it is skipped and the ones after it are still read.
 const sessionJSON = `{"windows":[],"cookies":[
+ {"host":"campusvirtual.ufro.cl","name":"MoodleSession","value":"","path":"/"},
  {"host":"campusvirtual.ufro.cl","name":"MoodleSession","value":"abc123","path":"/"},
  {"host":"campusvirtual.ufro.cl","name":"Other","value":"zzz","path":"/"},
- {"host":"other.example.com","name":"MoodleSession","value":"nope","path":"/"},
- {"host":"campusvirtual.ufro.cl","name":"MoodleSession","value":"","path":"/"}
+ {"host":"other.example.com","name":"MoodleSession","value":"nope","path":"/"}
 ]}`
 
 func fakeFirefoxProfile(t *testing.T, fileName string, content []byte) string {
@@ -102,7 +103,8 @@ func TestFirefoxProfileDirs_SkipsFoldersWithoutData(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := firefoxRoots
-	firefoxRoots = func() []string { return []string{root} }
+	// A root that does not exist comes first: it must not hide the next ones.
+	firefoxRoots = func() []string { return []string{filepath.Join(root, "missing"), root} }
 	t.Cleanup(func() { firefoxRoots = old })
 
 	dirs := firefoxProfileDirs()
