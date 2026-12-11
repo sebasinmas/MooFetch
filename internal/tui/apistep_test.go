@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/sebasinmas/MooFetch/internal/domain"
 )
 
@@ -832,5 +833,44 @@ func TestPickFromCourse_WarnsAboutActivitiesWithFiles(t *testing.T) {
 	out := notice.String()
 	if !strings.Contains(out, "3 actividades") || !strings.Contains(out, "no tiene archivos descargables") {
 		t.Errorf("notice = %q", out)
+	}
+}
+
+// The API route skips the consent screen, so the fallback to the browser cookie
+// has to ask it: answering "no" must leave the browser unread.
+func TestAPIFlow_ConsentRefusedAfterFallbackNeverReadsTheBrowser(t *testing.T) {
+	var rec apiRecorder
+	var notice strings.Builder
+	opts := apiOptions(&rec, &notice)
+	detects := 0
+	// Detect fails, so that a wrong call leads to the same screens and the test
+	// ends with an error instead of waiting for keys that never come.
+	opts.Detect = func(context.Context, string) (string, error) { detects++; return "", errors.New("must not run") }
+	opts.Login = func(context.Context, string, string, string) (string, error) { return "", ErrAPIUnavailable }
+	scriptedInputs(t, apiAuthKeys, credKeys,
+		[]string{"n", keyEnter}, // consent: no
+		[]string{keyCtrlC},      // the cookie has to be pasted: abort there
+	)
+	if _, err := RunInteractiveFormWithAuth(context.Background(), opts, false); !errors.Is(err, ErrFormAborted) {
+		t.Fatalf("want ErrFormAborted, got %v", err)
+	}
+	if detects != 0 {
+		t.Errorf("Detect ran %d times after the user refused", detects)
+	}
+}
+
+func TestAskCredentials_PasswordIsNeverDrawn(t *testing.T) {
+	out := captureForms(t, "0")
+	scriptedInputs(t, []string{"alumno", keyEnter, canaryPass, keyEnter})
+	user, pass, err := askCredentials("campus.uni.cl", "", false)
+	if err != nil || user != "alumno" || pass != canaryPass {
+		t.Fatalf("user=%q pass ok=%v err=%v", user, pass == canaryPass, err)
+	}
+	drawn := ansi.Strip(out.String())
+	if !strings.Contains(drawn, "alumno") || !strings.Contains(drawn, "*") {
+		t.Fatalf("the form was not captured:\n%s", drawn)
+	}
+	if strings.Contains(drawn, canaryPass) {
+		t.Error("the password was drawn on screen")
 	}
 }

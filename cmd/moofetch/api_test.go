@@ -171,7 +171,7 @@ func TestAPIAdapter_ContentsMapsSectionsAndFiles(t *testing.T) {
 			{Name: "Clase", FileName: "clase.pdf", URL: "https://c.cl/webservice/pluginfile.php/1/clase.pdf", Size: 10, Module: "resource"},
 			{Name: "  ", FileName: "guia.pdf", URL: "https://c.cl/webservice/pluginfile.php/2/guia.pdf", SubDir: "Guías", Size: 20, Module: "folder"},
 		}},
-		{ID: 6, Number: 2, Name: "Vacía"},
+		{ID: 6, Number: 2, Name: "Vacía", OtherModules: 3},
 	}}
 	withFakeAPI(t, api)
 	got, err := newAPIAdapter().Contents(context.Background(), "c.cl", testToken, 7)
@@ -183,7 +183,7 @@ func TestAPIAdapter_ContentsMapsSectionsAndFiles(t *testing.T) {
 			{Name: "Clase", URL: "https://c.cl/webservice/pluginfile.php/1/clase.pdf", Size: 10},
 			{Name: "guia.pdf", URL: "https://c.cl/webservice/pluginfile.php/2/guia.pdf", SubDir: "Guías", Size: 20},
 		}},
-		{ID: 6, Number: 2, Name: "Vacía", Files: []tui.FileItem{}},
+		{ID: 6, Number: 2, Name: "Vacía", Files: []tui.FileItem{}, OtherModules: 3},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("sections = %+v, want %+v", got, want)
@@ -480,5 +480,23 @@ func TestWithDemo_APIStepsRespectCancellation(t *testing.T) {
 	}
 	if time.Since(start) > time.Second {
 		t.Error("cancelled demo steps must return immediately")
+	}
+}
+
+// The token is pinned to the campus the user signed in to. A file listed on
+// another host must not move the pin: the plugin then refuses to send it.
+func TestCreateTasks_TokenHostIsTheCampusNotTheFileHost(t *testing.T) {
+	form := &tui.FormData{Token: testToken, Campus: "c.cl", Items: []tui.Download{
+		{URL: "https://evil.example/webservice/pluginfile.php/1/a.pdf"},
+		{URL: "https://c.cl.evil.example/webservice/pluginfile.php/2/b.pdf"},
+	}}
+	tasks, err := createTasks(form, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, task := range tasks {
+		if task.TokenHost != "c.cl" {
+			t.Errorf("task %d: TokenHost = %q, want the campus", i, task.TokenHost)
+		}
 	}
 }

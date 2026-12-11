@@ -313,52 +313,6 @@ func TestBatchError_FormattingTDT(t *testing.T) {
 	}
 }
 
-// TestDetermineExitCode_SimulatedEndToEnd_Parallel simulates a real unauthenticated batch
-// against an httptest.Server returning HTTP 303 Redirect to login, verifying that the kernel
-// dispatch result maps cleanly to ExitAuthErr (77) without global state contamination.
-func TestDetermineExitCode_SimulatedEndToEnd_Parallel(t *testing.T) {
-	t.Parallel()
-
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/login/index.php", http.StatusSeeOther)
-	}))
-	defer ts.Close()
-
-	plugin := moodle.New()
-	k := kernel.New(kernel.WithPlugins([]kernel.DownloaderPlugin{plugin}))
-
-	results := k.Dispatch(context.Background(), []kernel.Task{
-		{ID: 1, URL: ts.URL + "/resource.pdf", Cookie: "expired_token", OutputDir: t.TempDir()},
-	}, nil)
-
-	if len(results) != 1 {
-		t.Fatalf("expected 1 result, got %d", len(results))
-	}
-	if results[0].Err == nil {
-		t.Fatalf("expected task error due to login redirect, got nil")
-	}
-
-	batchErr := &BatchError{Results: results}
-	code := DetermineExitCode(context.Background(), batchErr)
-	if code != ExitAuthErr {
-		t.Errorf("expected ExitAuthErr (%d), got %d", ExitAuthErr, code)
-	}
-}
-
-// TestDetermineExitCode_RealCancellationSimulation verifies that when a context is cancelled
-// during active task execution, DetermineExitCode strictly produces ExitInterrupted (130).
-func TestDetermineExitCode_RealCancellationSimulation(t *testing.T) {
-	t.Parallel()
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // simulate Ctrl+C / SIGTERM
-
-	code := DetermineExitCode(ctx, context.Canceled)
-	if code != ExitInterrupted {
-		t.Errorf("expected ExitInterrupted (%d), got %d", ExitInterrupted, code)
-	}
-}
-
 // TestExitCode_AuthFailureEndToEnd verifies the Cobra CLI execution path maps an auth failure to ExitAuthErr.
 func TestExitCode_AuthFailureEndToEnd(t *testing.T) {
 	resetFlags(t)

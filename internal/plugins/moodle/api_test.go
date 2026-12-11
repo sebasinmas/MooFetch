@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -681,6 +682,8 @@ func TestSafeCode(t *testing.T) {
 	for in, want := range map[string]string{
 		"invalidtoken": "invalidtoken", "dml_missing.record-1": "dml_missing.record-1",
 		"": "desconocido", "a b": "desconocido", "ñ": "desconocido", strings.Repeat("a", 65): "desconocido",
+		"azAZ09": "azAZ09", strings.Repeat("a", 64): strings.Repeat("a", 64),
+		"a`": "desconocido", "a{": "desconocido", "a@": "desconocido", "a[": "desconocido", "a/": "desconocido", "a:": "desconocido",
 	} {
 		if got := safeCode(in); got != want {
 			t.Errorf("safeCode(%q) = %q, want %q", in, got, want)
@@ -943,5 +946,34 @@ func TestContents_CountsActivitiesWithFilesWeDoNotDownload(t *testing.T) {
 	// hidden folder is not shown to the user at all.
 	if secs[0].OtherModules != 1 {
 		t.Errorf("OtherModules = %d, want 1", secs[0].OtherModules)
+	}
+}
+
+// Only entries of type "file" with a name are downloadable; the files of a
+// resource never count as "other activities".
+func TestContents_OnlyNamedFilesAreListed(t *testing.T) {
+	var srvRef *httptest.Server
+	c, _, _, srv := newCampus(t, func(w http.ResponseWriter, _ *http.Request, _ url.Values) {
+		u := srvRef.URL + "/webservice/pluginfile.php/1/x/"
+		writeJSON(w, fmt.Sprintf(`[{"id":1,"name":"s","section":0,"modules":[
+			{"modname":"resource","contents":[
+				{"type":"url","filename":"enlace.pdf","fileurl":"%[1]senlace.pdf"},
+				{"type":"file","filename":"  ","fileurl":"%[1]ssin-nombre.pdf"},
+				{"type":"file","filename":"a.pdf","fileurl":"%[1]sa.pdf"}]},
+			{"modname":"folder","contents":[{"type":"file","filename":"b.pdf","fileurl":"%[1]sb.pdf"}]},
+			{"modname":"page","contents":[{"type":"file","filename":"index.html","fileurl":"%[1]sindex.html"}]},
+			{"modname":"url","contents":[{"type":"url","filename":"x","fileurl":"%[1]sx"}]}]}]`, u))
+	})
+	srvRef = srv
+	secs, err := c.Contents(context.Background(), testToken, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range secs[0].Files {
+		names = append(names, f.FileName)
+	}
+	if strings.Join(names, ",") != "a.pdf,b.pdf" || secs[0].OtherModules != 1 {
+		t.Errorf("files = %v, OtherModules = %d; want a.pdf,b.pdf and 1", names, secs[0].OtherModules)
 	}
 }

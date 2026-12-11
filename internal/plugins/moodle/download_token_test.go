@@ -225,6 +225,7 @@ func TestDownload_JSONErrorBody(t *testing.T) {
 		{name: "other errorcode is not auth", file: "Guia.pdf", ctype: "application/json", body: `{"error":"x","errorcode":"filenotfound"}`, wantSub: "filenotfound"},
 		{name: "hostile errorcode sanitised", file: "Guia.pdf", ctype: "application/json", body: `{"error":"x","errorcode":"a b<c>"}`, wantSub: "desconocido"},
 		{name: "json file without errorcode is a normal download", file: "datos.json", ctype: "application/json", body: `{"a":1}`, wantOK: true},
+		{name: "message without errorcode is a normal download", file: "datos.json", ctype: "application/json", body: `{"message":"hola"}`, wantOK: true},
 		{name: "errorcode without message is a normal download", file: "datos.json", ctype: "application/json", body: `{"errorcode":"x"}`, wantOK: true},
 		{name: "non string errorcode is a normal download", file: "datos.json", ctype: "application/json", body: `{"errorcode":5,"error":"x"}`, wantOK: true},
 		{name: "empty body", file: "vacio.txt", ctype: "text/plain", body: "", wantOK: true},
@@ -781,5 +782,203 @@ func TestDownload_TaskFileNameIsSanitized(t *testing.T) {
 	}
 	if strings.ContainsAny(res.Filename, `/\`) || !fileExists(filepath.Join(dir, res.Filename)) {
 		t.Errorf("result = %+v", res)
+	}
+}
+
+// The session cookie follows a redirect only inside the campus domain, compared
+// with the first request, not with the previous hop.
+func TestRedirectPolicy_CookieScope(t *testing.T) {
+	const origin = "https://campus.example.cl/mod/resource/view.php?id=1"
+	tests := []struct {
+		name   string
+		via    []string
+		target string
+		want   bool
+	}{
+		{"same host", []string{origin}, "https://campus.example.cl/pluginfile.php/1/a.pdf", true},
+		{"same host, other case", []string{origin}, "https://CAMPUS.Example.CL/a.pdf", true},
+		{"subdomain of the campus", []string{origin}, "https://files.campus.example.cl/a.pdf", true},
+		{"other host", []string{origin}, "https://cdn.other.com/a.pdf", false},
+		{"host that only ends alike", []string{origin}, "https://evilcampus.example.cl/a.pdf", false},
+		{"campus as a prefix", []string{origin}, "https://campus.example.cl.evil.com/a.pdf", false},
+		{"second hop off campus", []string{origin, "https://cdn.other.com/x"}, "https://cdn.other.com/a.pdf", false},
+		{"back on campus", []string{origin, "https://cdn.other.com/x"}, "https://campus.example.cl/a.pdf", true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.WithValue(context.Background(), cookieContextKey, "MoodleSession=canary")
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, tc.target, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var via []*http.Request
+			for _, v := range tc.via {
+				r, err := http.NewRequest(http.MethodGet, v, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				via = append(via, r)
+			}
+			if err := redirectPolicy(nil)(req, via); err != nil {
+				t.Fatal(err)
+			}
+			if got := req.Header.Get("Cookie") != ""; got != tc.want {
+				t.Errorf("cookie sent = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRedirectPolicy_StopsAfterTenRedirects(t *testing.T) {
+	req, err := http.NewRequest(http.MethodGet, "https://campus.example.cl/next", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	via := make([]*http.Request, 0, 10)
+	for len(via) < 10 {
+		via = append(via, req)
+		err := redirectPolicy(nil)(req, via)
+		if want := len(via) >= 10; (err != nil) != want {
+			t.Fatalf("after %d requests: err = %v", len(via), err)
+		}
+	}
+}
+
+// End to end: a campus that redirects elsewhere must not hand over the cookie.
+func TestDownload_CookieNotSentToOtherHostOnRedirect(t *testing.T) {
+	var otherCookie atomic.Pointer[string]
+	other := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c := r.Header.Get("Cookie")
+		otherCookie.Store(&c)
+		servePDF(w)
+	}))
+	defer other.Close()
+	_, otherPort, _ := net.SplitHostPort(other.Listener.Addr().String())
+
+	var firstCookie string
+	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		firstCookie = r.Header.Get("Cookie")
+		http.Redirect(w, r, "https://example.com:"+otherPort+"/x.pdf", http.StatusFound)
+	}))
+	defer origin.Close()
+
+	p := New(WithHTTPClient(redirectClient(t, origin, nil)))
+	const cookie = "MoodleSession=canary"
+	if _, err := p.Download(context.Background(), domain.Task{ID: 1, URL: origin.URL + "/a.pdf", Cookie: cookie, OutputDir: t.TempDir()}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if firstCookie != cookie {
+		t.Fatalf("the campus must receive the cookie, got %q", firstCookie)
+	}
+	if got := otherCookie.Load(); got == nil || *got != "" {
+		t.Errorf("the other host must be reached without the cookie, got %v", got)
+	}
+}
+
+// ------------------------------------------------------------ disk errors
+
+var errDiskFull = errors.New("no space left")
+
+type brokenWriter struct{}
+
+func (brokenWriter) Write([]byte) (int, error) { return 0, errDiskFull }
+
+func TestCopyStreamWithProgress_WriteErrorStops(t *testing.T) {
+	var reports int
+	n, err := copyStreamWithProgress(brokenWriter{}, bytes.NewReader(tokenTestPDF), 0, domain.Task{}, "a.pdf",
+		func(domain.ProgressUpdate) { reports++ })
+	if !errors.Is(err, errDiskFull) || n != 0 || reports != 0 {
+		t.Errorf("n=%d reports=%d err=%v", n, reports, err)
+	}
+}
+
+// A failed write or rename must be reported, never counted as a download, and
+// must not leave the temporary file behind.
+func TestWriteStreamToFile_DiskErrors(t *testing.T) {
+	write := func(target string) error {
+		_, err := writeStreamToFile(bytes.NewReader(tokenTestPDF), target, int64(len(tokenTestPDF)), domain.Task{}, "a.pdf", nil)
+		return err
+	}
+	assertNoPart := func(t *testing.T, target string) {
+		t.Helper()
+		if _, err := os.Lstat(target + ".moofetch.part"); !os.IsNotExist(err) {
+			t.Errorf("temporary file left behind: %v", err)
+		}
+	}
+
+	t.Run("full disk", func(t *testing.T) {
+		if _, err := os.Stat("/dev/full"); err != nil {
+			t.Skip("needs /dev/full")
+		}
+		target := filepath.Join(t.TempDir(), "a.pdf")
+		if err := os.Symlink("/dev/full", target+".moofetch.part"); err != nil {
+			t.Fatal(err)
+		}
+		if err := write(target); err == nil || !strings.Contains(err.Error(), "failed writing to file") {
+			t.Errorf("err = %v", err)
+		}
+		if fileExists(target) {
+			t.Error("the target must not appear")
+		}
+		assertNoPart(t, target)
+	})
+
+	t.Run("rename onto a non-empty directory", func(t *testing.T) {
+		target := filepath.Join(t.TempDir(), "a.pdf")
+		if err := os.MkdirAll(filepath.Join(target, "keep"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := write(target); err == nil || !strings.Contains(err.Error(), "failed to rename") {
+			t.Errorf("err = %v", err)
+		}
+		if !fileExists(filepath.Join(target, "keep")) {
+			t.Error("what was already there must survive")
+		}
+		assertNoPart(t, target)
+	})
+
+	t.Run("directory cannot be created", func(t *testing.T) {
+		blocker := filepath.Join(t.TempDir(), "file")
+		if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := write(filepath.Join(blocker, "sub", "a.pdf")); err == nil || !strings.Contains(err.Error(), "failed to create directory") {
+			t.Errorf("err = %v", err)
+		}
+	})
+
+	t.Run("temporary file cannot be created", func(t *testing.T) {
+		target := filepath.Join(t.TempDir(), "a.pdf")
+		if err := os.Mkdir(target+".moofetch.part", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := write(target); err == nil || !strings.Contains(err.Error(), "failed to create file") {
+			t.Errorf("err = %v", err)
+		}
+	})
+}
+
+// A client that does not follow redirects hands the 302/303 to the plugin: one
+// that points at the login page is still an authentication failure.
+func TestCheckResponseStatus(t *testing.T) {
+	tests := []struct {
+		status   int
+		location string
+		want     error
+	}{
+		{http.StatusOK, "", nil},
+		{299, "", nil},
+		{199, "", ErrUnexpectedStatus},
+		{http.StatusMultipleChoices, "", ErrUnexpectedStatus},
+		{http.StatusFound, "https://c.cl/LOGIN/index.php", ErrAuthenticationFailed},
+		{http.StatusSeeOther, "/login", ErrAuthenticationFailed},
+		{http.StatusFound, "/other", ErrUnexpectedStatus},
+		{http.StatusSeeOther, "/other", ErrUnexpectedStatus},
+	}
+	for _, tc := range tests {
+		resp := &http.Response{StatusCode: tc.status, Header: http.Header{"Location": {tc.location}}}
+		if err := checkResponseStatus(resp); !errors.Is(err, tc.want) {
+			t.Errorf("%d %q: err = %v, want %v", tc.status, tc.location, err, tc.want)
+		}
 	}
 }

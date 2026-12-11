@@ -20,6 +20,7 @@ import (
 // pipe stays open until the test ends so Bubble Tea never sees an early EOF.
 func scriptedInputs(t *testing.T, scripts ...[]string) {
 	t.Helper()
+	t.Setenv("TERM", "xterm") // with TERM=dumb huh waits on the real stdin
 	var (
 		mu   sync.Mutex
 		next int
@@ -312,8 +313,20 @@ func TestBuildAuthGroups(t *testing.T) {
 }
 
 func TestRunProgressUI_Wrapper_QuitKeyCancels(t *testing.T) {
-	scriptedInputs(t, []string{"q"})
-	k := kernel.New(kernel.WithPlugins([]kernel.DownloaderPlugin{&blockingPlugin{}}))
+	// "q" is typed only once the download is running: a key that arrives before
+	// the dispatcher starts can leave runProgressUI waiting forever.
+	started := make(chan struct{})
+	pr, pw := io.Pipe()
+	testInput = func() io.Reader { return pr }
+	t.Cleanup(func() {
+		testInput = nil
+		_ = pw.Close()
+	})
+	go func() {
+		<-started
+		_, _ = pw.Write([]byte("q"))
+	}()
+	k := kernel.New(kernel.WithPlugins([]kernel.DownloaderPlugin{&blockingPlugin{started: started}}))
 	tasks := []domain.Task{{ID: 1, URL: "http://example.com/a.pdf", OutputDir: t.TempDir()}}
 
 	results, err := RunProgressUI(context.Background(), k, tasks, "")

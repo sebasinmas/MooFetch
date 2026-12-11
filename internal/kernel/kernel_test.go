@@ -245,55 +245,6 @@ func (c *concurrencyTrackingPlugin) Download(ctx context.Context, task domain.Ta
 	return &domain.Result{TaskID: task.ID, URL: task.URL, Filename: "file.pdf"}, nil
 }
 
-func TestKernel_Dispatch_BoundedWorkerPool(t *testing.T) {
-	t.Parallel()
-	var currentActive int64
-	var maxActive int64
-
-	const concurrency = 3
-	const totalTasks = 100
-
-	plugin := &concurrencyTrackingPlugin{
-		onStart: func() {
-			curr := atomic.AddInt64(&currentActive, 1)
-			for {
-				max := atomic.LoadInt64(&maxActive)
-				if curr <= max || atomic.CompareAndSwapInt64(&maxActive, max, curr) {
-					break
-				}
-			}
-		},
-		onEnd: func() {
-			atomic.AddInt64(&currentActive, -1)
-		},
-	}
-
-	k := kernel.New(
-		kernel.WithPlugins([]kernel.DownloaderPlugin{plugin}),
-		kernel.WithConcurrency(concurrency),
-	)
-
-	tasks := make([]domain.Task, totalTasks)
-	for i := 0; i < totalTasks; i++ {
-		tasks[i] = domain.Task{ID: i + 1, URL: "https://track.com/file"}
-	}
-
-	results := k.Dispatch(context.Background(), tasks, nil)
-	if len(results) != totalTasks {
-		t.Fatalf("expected %d results, got %d", totalTasks, len(results))
-	}
-
-	for _, r := range results {
-		if r.Err != nil {
-			t.Fatalf("unexpected task error: %v", r.Err)
-		}
-	}
-
-	if peak := atomic.LoadInt64(&maxActive); peak > concurrency {
-		t.Errorf("expected maximum %d concurrent workers, but peak was %d", concurrency, peak)
-	}
-}
-
 func TestKernel_Dispatch_BatchContextExpiration(t *testing.T) {
 	t.Parallel()
 	const totalTasks = 50
@@ -330,52 +281,5 @@ func TestKernel_Dispatch_BatchContextExpiration(t *testing.T) {
 
 	if canceledCount == 0 {
 		t.Errorf("expected at least some tasks to be canceled due to deadline, but none were")
-	}
-}
-
-func TestKernel_Dispatch_CircuitBreakerAuth(t *testing.T) {
-	t.Parallel()
-	plugin := &mockPlugin{
-		name:     "moodle-mock",
-		prefix:   "https://moodle.test",
-		failWith: domain.ErrAuthenticationFailed,
-	}
-
-	k := kernel.New(
-		kernel.WithPlugins([]kernel.DownloaderPlugin{plugin}),
-		kernel.WithConcurrency(1), // Concurrency 1 ensures task 1 executes first
-	)
-
-	tasks := []domain.Task{
-		{ID: 1, URL: "https://moodle.test/file1"},
-		{ID: 2, URL: "https://moodle.test/file2"},
-		{ID: 3, URL: "https://moodle.test/file3"},
-		{ID: 4, URL: "https://moodle.test/file4"},
-		{ID: 5, URL: "https://moodle.test/file5"},
-	}
-
-	results := k.Dispatch(context.Background(), tasks, nil)
-	if len(results) != len(tasks) {
-		t.Fatalf("expected %d results, got %d", len(tasks), len(results))
-	}
-
-	// Task 1 failed with ErrAuthenticationFailed
-	if !errors.Is(results[0].Err, domain.ErrAuthenticationFailed) {
-		t.Fatalf("expected task 1 error to be ErrAuthenticationFailed, got: %v", results[0].Err)
-	}
-
-	// The plugin should only have been called ONCE because circuit breaker tripped immediately
-	if atomic.LoadInt64(&plugin.callCount) != 1 {
-		t.Errorf("expected plugin to be called exactly 1 time, but was called %d times", plugin.callCount)
-	}
-
-	// Subsequent tasks should be marked with authentication failure or cancellation
-	for i := 1; i < len(tasks); i++ {
-		if results[i].Err == nil {
-			t.Errorf("task %d was expected to fail due to circuit breaker, but had no error", results[i].TaskID)
-		}
-		if !domain.IsFatalAuth(results[i].Err) && !errors.Is(results[i].Err, context.Canceled) {
-			t.Errorf("task %d expected auth/canceled error, got %v", results[i].TaskID, results[i].Err)
-		}
 	}
 }

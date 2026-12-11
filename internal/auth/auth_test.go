@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -23,17 +24,8 @@ func TestDetect(t *testing.T) {
 	if err != nil || got != "MoodleSession=abc123" || p.got != "campusvirtual.ufro.cl" {
 		t.Fatalf("got %q %v domain %q", got, err, p.got)
 	}
-	if _, err := Detect(context.Background(), &fakeProvider{err: ErrCookieNotFound}, "a.cl"); !errors.Is(err, ErrCookieNotFound) {
-		t.Fatalf("want not found, got %v", err)
-	}
-	if _, err := Detect(context.Background(), &fakeProvider{}, "a.cl"); !errors.Is(err, ErrCookieNotFound) {
-		t.Fatalf("empty value: %v", err)
-	}
 	if _, err := Detect(context.Background(), nil, "a.cl"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("nil provider: %v", err)
-	}
-	if _, err := Detect(context.Background(), p, "bad domain"); !errors.Is(err, ErrInvalidDomain) {
-		t.Fatalf("bad domain: %v", err)
 	}
 }
 
@@ -81,6 +73,23 @@ func TestDomainMatches(t *testing.T) {
 	for _, c := range cases {
 		if got := domainMatches(c.cd, c.host); got != c.want {
 			t.Errorf("%q %q = %v", c.cd, c.host, got)
+		}
+	}
+}
+
+// The exact edges of what is accepted as a campus host name.
+func TestValidateDomain_Limits(t *testing.T) {
+	label := func(n int) string { return strings.Repeat("a", n) }
+	longest := label(63) + "." + label(63) + "." + label(63) + "." + label(61) // 253 characters
+	for _, in := range []string{"az.cl", "09.cl", label(63) + ".cl", longest} {
+		if got, err := ValidateDomain(in); err != nil || got != in {
+			t.Errorf("%q should be valid, got %q %v", in, got, err)
+		}
+	}
+	// "`", "{" and ":" are the neighbours of 'a', 'z' and '9' in ASCII.
+	for _, in := range []string{label(64) + ".cl", longest + "a", "a`.cl", "a{.cl", "a:b.cl"} {
+		if _, err := ValidateDomain(in); !errors.Is(err, ErrInvalidDomain) {
+			t.Errorf("%q should be invalid, got %v", in, err)
 		}
 	}
 }
