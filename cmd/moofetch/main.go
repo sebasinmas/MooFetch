@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"unicode/utf8"
 
 	"github.com/sebasinmas/MooFetch/internal/domain"
 	"github.com/sebasinmas/MooFetch/internal/kernel"
@@ -78,14 +79,17 @@ func createTasks(form *tui.FormData, outputDir string) ([]domain.Task, error) {
 		return tasks, nil
 	}
 	tasks := make([]domain.Task, len(form.Items))
-	taken := map[string]int{} // folder + file name -> how many already use it
+	targets := make([]target, len(form.Items))
 	for i, it := range form.Items {
-		orig := fileNameOfURL(it.URL)
-		sub, name := fitPath(pathGOOS, outputDir, it.SubDir, orig)
+		// The name the plugin derives from the URL, so that what is compared
+		// below is what ends up on disk.
+		name := moodle.SanitizeFilename(moodle.ExtractFilename(it.URL, nil, i+1))
+		sub, name := fitPath(pathGOOS, outputDir, it.SubDir, name)
 		dir, err := safeOutputDir(outputDir, sub)
 		if err != nil {
 			return nil, err
 		}
+		targets[i] = target{dir: dir, name: moodle.SanitizeFilename(name), room: fileRoom(pathGOOS, outputDir, sub)}
 		tasks[i] = domain.Task{
 			ID:        i + 1,
 			URL:       it.URL,
@@ -94,29 +98,71 @@ func createTasks(form *tui.FormData, outputDir string) ([]domain.Task, error) {
 			TokenHost: tokenHostFor(form),
 			OutputDir: dir,
 		}
-		// Only override the server's file name when it had to change.
-		if final := uniqueName(taken, dir, name); final != orig {
-			tasks[i].FileName = final
-		}
+	}
+	// Always set the name: a different one in the server's response would
+	// escape the comparison between tasks.
+	for i, name := range uniqueNames(targets) {
+		tasks[i].FileName = name
 	}
 	return tasks, nil
 }
 
-// uniqueName returns name, or "name (2)", "name (3)"... when another task of
-// the same folder already uses it, so two files never overwrite each other. An
-// empty name (unknown) is returned as is.
-func uniqueName(taken map[string]int, dir, name string) string {
-	if name == "" {
-		return ""
+// target is where one file wants to be saved. room is the longest name, in
+// characters, that fits there (0 = no limit).
+type target struct {
+	dir, name string
+	room      int
+}
+
+func (t target) key(name string) string { return strings.ToLower(filepath.Join(t.dir, name)) }
+
+// uniqueNames gives every target a name of its own inside its folder, ignoring
+// case, so two files never overwrite each other. The first file with a name
+// keeps it; the others get " (2)", " (3)"..., skipping names that are real.
+func uniqueNames(targets []target) []string {
+	names := make([]string, len(targets))
+	taken := make(map[string]bool, len(targets))
+	var repeated []int
+	for i, t := range targets {
+		if k := t.key(t.name); !taken[k] {
+			taken[k], names[i] = true, t.name
+		} else {
+			repeated = append(repeated, i)
+		}
 	}
-	key := strings.ToLower(filepath.Join(dir, name))
-	taken[key]++
-	n := taken[key]
-	if n == 1 {
-		return name
+	next := map[string]int{} // folder + wanted name -> next number to try
+	for _, i := range repeated {
+		t := targets[i]
+		wanted := t.key(t.name)
+		n := max(next[wanted], 2)
+		name := numbered(t.name, n, t.room)
+		for taken[t.key(name)] {
+			n++
+			name = numbered(t.name, n, t.room)
+		}
+		next[wanted] = n + 1
+		taken[t.key(name)], names[i] = true, name
 	}
+	return names
+}
+
+// numbered is "name (n).ext", with the stem cut as needed so that the number
+// survives both the plugin's length cap and the room left in the path.
+func numbered(name string, n, room int) string {
 	ext := filepath.Ext(name)
-	return fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(name, ext), n, ext)
+	if len(ext) > maxKeptExt {
+		ext = ""
+	}
+	base := strings.TrimSuffix(name, ext)
+	tag := fmt.Sprintf(" (%d)", n)
+	for {
+		c := base + tag + ext
+		fits := moodle.SanitizeFilename(c) == c && (room <= 0 || utf8.RuneCountInString(c) <= room)
+		if fits || utf8.RuneCountInString(base) <= 1 {
+			return c
+		}
+		base = trimEnds(cutRunes(base, utf8.RuneCountInString(base)-1))
+	}
 }
 
 // tokenHostFor is the only host a web-service token may be sent to: the campus

@@ -218,6 +218,16 @@ func RunInteractiveForm(isDemo ...bool) (*FormData, error) {
 // (the real terminal is used) and exists so tests run without a TTY.
 var testInput func() io.Reader
 
+// testOutput, when non-nil, receives what the forms draw during a test.
+var testOutput io.Writer
+
+func formOutput() io.Writer {
+	if testOutput != nil {
+		return testOutput
+	}
+	return io.Discard
+}
+
 func programOptions() []tea.ProgramOption {
 	if testInput == nil {
 		return formProgramOptions()
@@ -246,8 +256,11 @@ func formProgramOptions() []tea.ProgramOption {
 // runHuh runs a huh form on its own (no splash), mapping a user abort to
 // ErrFormAborted and honoring the test input seam.
 func runHuh(form *huh.Form) error {
+	if text := takeNotices(); useNoticed(text) {
+		return runNoticed(form, text)
+	}
 	if testInput != nil {
-		form = form.WithInput(testInput()).WithOutput(io.Discard)
+		form = form.WithInput(testInput()).WithOutput(formOutput())
 	} else if opts := formProgramOptions(); len(opts) > 0 {
 		form = form.WithProgramOptions(opts...)
 	}

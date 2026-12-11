@@ -46,8 +46,8 @@ type Task struct {
 	TokenHost string
 	OutputDir string
 	// FileName, when set, is the name the file is saved under instead of the
-	// one the server suggests (used to keep same-named files apart and to fit
-	// long Windows paths). It is sanitized by the plugin.
+	// one the server suggests. The API route always sets it, to keep same-named
+	// files apart and to fit long Windows paths. It is sanitized by the plugin.
 	FileName string
 }
 

@@ -61,6 +61,7 @@ La **fecha** es la del commit principal (`git log`). La **versión** es el tag m
 | TR-040 | Pantallas sin restos en Windows (consolas clásicas) | 2026-10-26 | implementado | `develop` / `7bbbc83` | — |
 | TR-041 | Carpetas anidadas y rutas largas en Windows | 2026-10-26 | implementado | `develop` / `7bbbc83` | — |
 | TR-042 | Nombre del curso y atajos resaltados | 2026-10-26 | implementado | `develop` / `7bbbc83` | — |
+| TR-043 | Errores visibles en Windows, sin archivos pisados y una sola carpeta por sección | 2026-12-11 | implementado | `develop` | — |
 <!-- END TABLE -->
 
 ## Notas
@@ -69,7 +70,7 @@ La **fecha** es la del commit principal (`git log`). La **versión** es el tag m
 - **Firefox (TR-006):** el arreglo se originó en la rama `fix/cookie-autodetect` (commit `7c20081`) y está fusionado en `develop`; la verificación manual es TR-019. Detalle en [ADR 003](adr/003-deteccion-automatica-de-token.md).
 - **Verificación manual (TR-007 a TR-010):** ningún navegador se ha verificado manualmente contra el campus real; los tests usan un proveedor de cookies falso. Ver [TASK-08](tasks/TASK-08-verificacion-manual-navegadores.md).
 - **`scan` (TR-021, TR-022):** el dueño lo verificó contra el campus real el 2026-10-24, así que se queda ([ADR 005](adr/005-scan-de-recursos.md)).
-- **Windows (TR-035, TR-040 a TR-042):** TR-040 a TR-042 están en `develop` y `main` sin versión publicada. Antes del próximo tag falta la verificación manual en Windows (TR-035).
+- **Windows (TR-035, TR-040 a TR-043):** TR-040 a TR-043 aún no tienen versión publicada. Antes del próximo tag falta la verificación manual en Windows (TR-035).
 
 ## Cómo mantenerlo
 
