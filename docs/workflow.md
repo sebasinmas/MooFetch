@@ -40,7 +40,7 @@ go test -race ./...
 Se dispara en **pull requests** hacia `main` y `develop`, y en los **push a `main`** (así el badge de CI del README refleja el estado real de `main`). Jobs de `ci.yml`:
 
 - `lint`: formato con `gofmt`.
-- `golangci-lint`: análisis estático con la config de `.golangci.yml` (formato v2; la acción es `golangci-lint-action@v7`). Ya corre en CI; cierra el pendiente TR-015 de [traceability.md](traceability.md) una vez fusionado.
+- `golangci-lint`: análisis estático con la config de `.golangci.yml` (formato v2; la acción es `golangci-lint-action@v7`).
 - `traceability`: `go run scripts/gen-traceability.go -check` (la tabla de `docs/traceability.md` debe estar al día).
 - `goreleaser-check`: `goreleaser check` sobre `.goreleaser.yaml` (no publica nada).
 - `test`: tests con `-race` + cobertura.
@@ -62,8 +62,8 @@ Publicar una versión:
 
 ```bash
 git checkout main && git pull
-git tag -a v1.2.0 -m "MooFetch v1.2.0"
-git push origin v1.2.0        # dispara el release
+git tag -a v3.1.0 -m "MooFetch v3.1.0"
+git push origin v3.1.0        # dispara el release
 ```
 
 Probar el release sin publicar (requiere instalar goreleaser: `go install github.com/goreleaser/goreleaser/v2@latest`):
@@ -81,6 +81,7 @@ Para previsualizar las **notas** hace falta un tag local (`goreleaser release --
 ## 4. Flujo de ramas y trazabilidad
 Flujo: `feature/*` (o `fix/*`) → `develop` → `main`. Cada paso entra por PR (así corre CI); los tags de versión se crean desde `main`. Se recomienda **squash-merge**: un PR = un commit = una línea en las notas.
 
+- Las únicas ramas permanentes son `develop` y `main`: la rama de trabajo se borra (en local y en GitHub) al fusionarse.
 - Una rama sin fusionar se documenta como **en proceso** en su item `TR-` hasta que entra a `develop`.
 - **Regla:** todo cambio que se fusione debe añadir o actualizar su item `TR-` en [`traceability.json`](traceability.json) y regenerar la tabla con `go run scripts/gen-traceability.go` (ver [traceability.md](traceability.md), que también explica cómo generar patchnotes). CI lo verifica con `-check`.
 - La plantilla de PR (`.github/pull_request_template.md`) pide el tipo de cambio, el item `TR-` afectado y una nota de versión de una línea.
@@ -100,10 +101,11 @@ bash scripts/build-windows-test.sh     # genera dist-test/ (ignorada por git)
    ```powershell
    .\moofetch.exe --version
    .\moofetch.exe doctor --uni ufro
-   Get-ChildItem -Recurse -Filter *.test.exe | ForEach-Object { Push-Location $_.DirectoryName; & $_.FullName -test.v; Pop-Location }
+   Get-ChildItem -Recurse -Filter *.test.exe | ForEach-Object { Push-Location $_.DirectoryName; & $_.FullName '-test.v'; Pop-Location }
    ```
 
-3. **Qué reportar:** la tabla completa de `doctor` (no muestra valores de cookies, es seguro pegarla), los nombres de los tests que fallen (`--- FAIL: ...`) con su paquete y mensaje, y la versión de Windows y navegadores (si estaban abiertos). Nunca pegues cookies ni tokens.
+3. **Pantallas (TR-040):** ejecuta `.\moofetch.exe` (login por API) en **cmd**, **PowerShell** y **Windows Terminal**; sube y baja con las flechas por las listas de cursos, secciones y archivos y comprueba que no queden restos de texto. Repite con `$env:MOOFETCH_ALTSCREEN="0"` y `$env:MOOFETCH_ASCII="1"` para saber qué combinación lo arregla (la línea `Terminal:` de `doctor` dice el modo detectado). Con un curso de carpetas anidadas y nombres largos (TR-041) comprueba que todo se descargue.
+4. **Qué reportar:** la tabla completa de `doctor` (no muestra valores de cookies, es seguro pegarla), los nombres de los tests que fallen (`--- FAIL: ...`) con su paquete y mensaje, y la versión de Windows y navegadores (si estaban abiertos). Nunca pegues cookies ni tokens.
 
 **Regla:** **no se crea ningún tag de versión sin esta verificación manual en Windows** (trazabilidad TR-035). Si algo falla, se corrige y se repite la prueba con un `dist-test/` regenerado antes de taguear.
 

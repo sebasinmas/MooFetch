@@ -1,6 +1,6 @@
 # Backlog MooFetch (rebranding + calidad + autodetección de token)
 
-Arquitectura objetivo: [../architecture.md](../architecture.md). Decisiones: [ADR 003](../adr/003-deteccion-automatica-de-token.md), [ADR 004](../adr/004-rebranding-moofetch.md). Estado por funcionalidad: [traceability.md](../traceability.md).
+Arquitectura objetivo: [../architecture.md](../architecture.md). Decisiones: [ADR 003](../adr/003-deteccion-automatica-de-token.md), [ADR 004](../adr/004-rebranding-moofetch.md), [ADR 005](../adr/005-scan-de-recursos.md), [ADR 006](../adr/006-autenticacion-api-movil.md). Estado por funcionalidad: [traceability.md](../traceability.md).
 
 ```mermaid
 graph TD

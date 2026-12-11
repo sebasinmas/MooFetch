@@ -181,6 +181,23 @@ Revisa cada navegador y perfil instalados y muestra una tabla con `Navegador | P
 </details>
 
 <details>
+<summary><b>La pantalla se ve rara en Windows (restos de texto al bajar con las flechas)</b></summary>
+
+Las consolas antiguas de Windows (cmd y el PowerShell clásico) a veces no borran bien lo que se redibuja. MooFetch ya usa por defecto una pantalla completa temporal y símbolos ASCII en esas consolas, y `moofetch doctor` te dice qué modo detectó. Si aún así ves restos, prueba estas variables (`1` = activar, `0` = desactivar):
+
+```powershell
+$env:MOOFETCH_ALTSCREEN = "1"   # dibuja cada pantalla desde la esquina superior izquierda
+$env:MOOFETCH_ASCII = "1"       # sin emoji; casillas [x] y [ ]
+moofetch
+```
+
+En **Windows Terminal** normalmente no hace falta nada. Si una combinación te arregla la pantalla, cuéntanos cuál en un issue.
+
+Además, en Windows las rutas largas (curso, sección y carpetas anidadas) se acortan solas para no superar el límite de 260 caracteres del sistema.
+
+</details>
+
+<details>
 <summary><b>Cookie a mano (10 segundos)</b></summary>
 
 1. Inicia sesión en tu campus con el navegador.
@@ -261,6 +278,7 @@ Uso:
   moofetch <comando> [flags]
 
 Comandos:
+  doctor      Diagnostica por qué no se encuentra la cookie en tus navegadores
   help        Muestra la ayuda de un comando
   run         Descarga un lote de URLs sin asistente interactivo
   scan        Lista los recursos descargables de una página del campus
@@ -333,11 +351,14 @@ MooFetch sigue el principio de **mínimo privilegio y cero persistencia de secre
 
 El estado detallado de cada funcionalidad (fecha, rama, commit y versión) está en [docs/traceability.md](docs/traceability.md).
 
+- [x] **v3.0.0:** entrada con usuario y contraseña del campus (API móvil de Moodle), elección de cursos, secciones y archivos por nombre, `moofetch doctor`, mejoras en Windows, `--demo` guiado y un archivo de descarga por sistema.
 - [x] **v2.0.0:** asistente que lee el curso y deja elegir por nombre, `moofetch scan`, una decisión por pantalla con el logo primero, ayuda de la CLI con banderas agrupadas, teclas en español y patchnotes automáticos.
 - [x] **v1.1.0:** migración a Cobra, modo headless, escrituras atómicas, Circuit Breaker y códigos POSIX.
 - [x] Selección de campus y autodetección de la cookie (Chrome, Chromium, Edge, Opera, Brave y Firefox).
+- [x] En `main`, aún sin publicar: pantallas sin restos en Windows, carpetas anidadas y rutas largas, y nombre del curso resaltado.
+- [ ] **Verificación manual en Windows** antes de la próxima versión.
 - [ ] **Verificación manual por navegador:** Chrome, Edge, Opera, Firefox y Safari (solo macOS).
-- [ ] **Carpetas Moodle anidadas:** `scan` ya expande un nivel; falta la recursión y agrupar por carpeta en la selección.
+- [ ] **Carpetas anidadas con cookie:** el acceso con usuario y contraseña ya conserva las subcarpetas; `scan` solo expande un nivel y falta agrupar por carpeta en la selección.
 - [ ] **Extensión de navegador (Chrome MV3):** capturar enlaces y sesión con un clic desde el campus.
 - [ ] **Aplicación de escritorio (Wails):** GUI que reutiliza el mismo núcleo.
 - [ ] **Más plataformas:** módulos para Canvas LMS y Blackboard Learn.
@@ -357,15 +378,13 @@ cd MooFetch
 
 # Compilar inyectando versión, commit y fecha (igual que en las releases)
 go build -ldflags "-s -w \
-  -X main.Version=2.0.0 \
+  -X main.Version=3.0.0 \
   -X main.Commit=$(git rev-parse --short HEAD 2>/dev/null || echo 'release') \
   -X main.BuildDate=$(date +%Y-%m-%d)" \
   -o bin/moofetch ./cmd/moofetch
 
 ./bin/moofetch --version
 ```
-
-O directamente con `go install github.com/sebasinmas/MooFetch/cmd/moofetch@latest`.
 
 Antes de proponer cambios: `gofmt -l .` (debe salir vacío), `golangci-lint run` y `go test -race ./...`. El flujo de ramas, CI y releases está en [docs/workflow.md](docs/workflow.md).
 

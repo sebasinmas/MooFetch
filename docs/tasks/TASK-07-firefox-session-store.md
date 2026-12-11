@@ -8,7 +8,7 @@
 `MoodleSession` es una cookie de sesión: Firefox no la guarda en `cookies.sqlite` (lo único que lee kooky), sino en `sessionstore-backups/recovery.jsonlz4` (también `recovery.baklz4` y `previous.jsonlz4`). Además, Moodle puede añadir un sufijo al nombre (`MoodleSession<sufijo>`).
 
 ## Pasos
-1. En la rama `fix/cookie-autodetect`: lectura del session store de Firefox (`internal/auth/firefox.go`), búsqueda en carpetas de perfil nuevas y coincidencia de la cookie por prefijo `MoodleSession` (`internal/auth/kooky.go`). Ya implementado y con tests en la rama.
+1. En la rama `fix/cookie-autodetect`: lectura del session store de Firefox (`internal/auth/firefox.go`), búsqueda en carpetas de perfil nuevas y coincidencia de la cookie por prefijo `MoodleSession` (`internal/auth/kooky.go`). Ya implementado, con tests y fusionado.
 2. Revisar y fusionar la rama en `develop` mediante PR (corre CI).
 3. Al fusionar: actualizar TR-006 en `docs/traceability.json` a `implementado` (con versión y fecha), regenerar la tabla y adaptar el README (la rama trae su propio texto de autodetección, `--uni` y `--domain`) y el ADR 003.
 4. Verificar manualmente en Firefox con una sesión real del campus (TR-019).
